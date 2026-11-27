@@ -396,17 +396,23 @@ internal static class FusionCacheInternalUtils
 	{
 		static void ExecuteInvocations(string? operationId, string? key, IFusionCache cache, string eventName, TEventArgs e, Delegate[] invocations, ILogger? logger, LogLevel errorLogLevel)
 		{
-			foreach (EventHandler<TEventArgs> invocation in invocations.Cast<EventHandler<TEventArgs>>())
+			foreach (var invocation in invocations)
 			{
 				try
 				{
-					invocation(cache, e);
+					((EventHandler<TEventArgs>)invocation)(cache, e);
 				}
 				catch (Exception exc)
 				{
 					logger?.Log(errorLogLevel, exc, "FUSION [N={CacheName} I={CacheInstanceId}] (O={CacheOperationId} K={CacheKey}): an error occurred while handling an event handler for {EventName}", cache.CacheName, cache.InstanceId, operationId, key, eventName);
 				}
 			}
+		}
+
+		// A SEPARATE FUNCTION, SO THE CLOSURE IS ONLY ALLOCATED WHEN HANDLERS RUN IN THE BACKGROUND
+		static void ExecuteInvocationsInBackground(string? operationId, string? key, IFusionCache cache, string eventName, TEventArgs e, Delegate[] invocations, ILogger? logger, LogLevel errorLogLevel)
+		{
+			Task.Run(() => ExecuteInvocations(operationId, key, cache, eventName, e, invocations, logger, errorLogLevel));
 		}
 
 		var invocations = ev.GetInvocationList();
@@ -424,7 +430,7 @@ internal static class FusionCacheInternalUtils
 		}
 		else
 		{
-			Task.Run(() => ExecuteInvocations(operationId, key, cache, eventName, eventArgs, invocations, logger, logLevel));
+			ExecuteInvocationsInBackground(operationId, key, cache, eventName, eventArgs, invocations, logger, logLevel);
 		}
 	}
 

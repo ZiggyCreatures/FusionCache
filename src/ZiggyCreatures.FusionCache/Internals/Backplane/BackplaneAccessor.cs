@@ -72,6 +72,22 @@ internal sealed partial class BackplaneAccessor
 		return res;
 	}
 
+	// CONSTANTS JOINED AT COMPILE TIME: THE DESCRIPTION IS BUILT ON EVERY PUBLISH BUT ONLY USED IN LOGS
+	private const string SendingDescription = "sending a backplane notification";
+	private const string AutoRecoverySuffix = " (auto-recovery)";
+	private const string BackgroundSuffix = " (background)";
+
+	private static string GetSendingDescription(bool isAutoRecovery, bool isBackground)
+	{
+		return (isAutoRecovery, isBackground) switch
+		{
+			(false, false) => SendingDescription,
+			(false, true) => SendingDescription + BackgroundSuffix,
+			(true, false) => SendingDescription + AutoRecoverySuffix,
+			(true, true) => SendingDescription + AutoRecoverySuffix + BackgroundSuffix
+		};
+	}
+
 	private void ProcessError(string operationId, string key, Exception exc, string actionDescription)
 	{
 		if (exc is SyntheticTimeoutException)
@@ -104,7 +120,7 @@ internal sealed partial class BackplaneAccessor
 		{
 			// IGNORE INVALID MESSAGES
 			if (_logger?.IsEnabled(LogLevel.Warning) ?? false)
-				_logger.Log(LogLevel.Warning, "FUSION [N={CacheName} I={CacheInstanceId}] (O={CacheOperationId} K={CacheKey}): [BP] cannot send an invalid backplane message" + isAutoRecovery.ToString(" (auto-recovery)"), _cache.CacheName, _cache.InstanceId, operationId, message.CacheKey);
+				_logger.Log(LogLevel.Warning, "FUSION [N={CacheName} I={CacheInstanceId}] (O={CacheOperationId} K={CacheKey}): [BP] cannot send an invalid backplane message" + isAutoRecovery.ToString(AutoRecoverySuffix), _cache.CacheName, _cache.InstanceId, operationId, message.CacheKey);
 
 			return false;
 		}
@@ -114,7 +130,7 @@ internal sealed partial class BackplaneAccessor
 		{
 			// IGNORE MESSAGES -NOT- FROM THIS SOURCE
 			if (_logger?.IsEnabled(LogLevel.Warning) ?? false)
-				_logger.Log(LogLevel.Warning, "FUSION [N={CacheName} I={CacheInstanceId}] (O={CacheOperationId} K={CacheKey}): [BP] cannot send a backplane message" + isAutoRecovery.ToString(" (auto-recovery)") + " with a SourceId different than the local one (IFusionCache.InstanceId)", _cache.CacheName, _cache.InstanceId, operationId, message.CacheKey);
+				_logger.Log(LogLevel.Warning, "FUSION [N={CacheName} I={CacheInstanceId}] (O={CacheOperationId} K={CacheKey}): [BP] cannot send a backplane message" + isAutoRecovery.ToString(AutoRecoverySuffix) + " with a SourceId different than the local one (IFusionCache.InstanceId)", _cache.CacheName, _cache.InstanceId, operationId, message.CacheKey);
 
 			return false;
 		}

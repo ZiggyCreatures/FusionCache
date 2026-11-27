@@ -172,6 +172,35 @@ public partial class AutoRecoveryTests
 		Assert.Equal(3, await cache3.GetOrSetAsync<int>(key, async _ => _value, token: TestContext.Current.CancellationToken));
 	}
 
+	[Fact]
+	public async Task FullQueueKeepsTheItemsThatExpireLastAsync()
+	{
+		var serializer = TestsUtils.GetSerializer(SerializerType.NewtonsoftJson);
+		var distributedCache = CreateDistributedCache();
+		var chaosDistributedCache = new ChaosDistributedCache(distributedCache);
+		// LONG DELAY: THE BACKGROUND LOOP MUST NOT PROCESS THE QUEUE DURING THE TEST
+		using var cache = new FusionCache(new FusionCacheOptions { EnableAutoRecovery = true, AutoRecoveryMaxItems = 2, AutoRecoveryDelay = TimeSpan.FromHours(1) });
+		cache.SetupDistributedCache(chaosDistributedCache, serializer);
+
+		chaosDistributedCache.SetAlwaysThrow();
+		await cache.SetAsync("medium", 1, TimeSpan.FromMinutes(20), token: TestContext.Current.CancellationToken);
+		await cache.SetAsync("long", 2, TimeSpan.FromMinutes(30), token: TestContext.Current.CancellationToken);
+		// THE QUEUE IS FULL: "medium" EXPIRES FIRST, SO IT IS EVICTED
+		await cache.SetAsync("longest", 3, TimeSpan.FromMinutes(40), token: TestContext.Current.CancellationToken);
+		// THE QUEUE IS FULL: "short" WOULD EXPIRE BEFORE EVERY QUEUED ITEM, SO IT IS NOT ADDED
+		await cache.SetAsync("short", 4, TimeSpan.FromMinutes(10), token: TestContext.Current.CancellationToken);
+
+		chaosDistributedCache.SetNeverThrow();
+		await cache.AutoRecovery.TryProcessQueueAsync("test", TestContext.Current.CancellationToken);
+
+		using var reader = new FusionCache(new FusionCacheOptions());
+		reader.SetupDistributedCache(distributedCache, serializer);
+		Assert.False((await reader.TryGetAsync<int>("medium", token: TestContext.Current.CancellationToken)).HasValue);
+		Assert.Equal(2, await reader.GetOrDefaultAsync<int>("long", token: TestContext.Current.CancellationToken));
+		Assert.Equal(3, await reader.GetOrDefaultAsync<int>("longest", token: TestContext.Current.CancellationToken));
+		Assert.False((await reader.TryGetAsync<int>("short", token: TestContext.Current.CancellationToken)).HasValue);
+	}
+
 	//[Theory]
 	//[ClassData(typeof(SerializerTypesClassData))]
 	//public async Task RespectsMaxItemsAsync(SerializerType serializerType)
