@@ -1489,11 +1489,17 @@ public partial class L1L2Tests
 		Assert.Equal(1, fooB2);
 		Assert.Equal(fooA1, fooB1);
 
-		// WAIT FOR THE EAGER REFRESH TO COMPLETE
-		Thread.Sleep(simulatedFactoryDuration.PlusASecond());
+		// WAIT FOR BOTH NODES TO SEE THE REFRESHED VALUE: THE REFRESH RUNS ON THE THREAD POOL, WHICH CAN START IT LATE UNDER LOAD, SO A FIXED WAIT IS NOT ENOUGH
+		MaybeValue<int> maybeFooA3;
+		MaybeValue<int> maybeFooB3;
+		sw.Restart();
+		do
+		{
+			Thread.Sleep(100);
+			maybeFooA3 = cacheA.TryGet<int>("foo", token: TestContext.Current.CancellationToken);
+			maybeFooB3 = cacheB.TryGet<int>("foo", token: TestContext.Current.CancellationToken);
+		} while ((maybeFooA3.GetValueOrDefault(1) == 1 || maybeFooB3.GetValueOrDefault(1) == 1) && sw.Elapsed < duration);
 
-		var maybeFooA3 = cacheA.TryGet<int>("foo", token: TestContext.Current.CancellationToken);
-		var maybeFooB3 = cacheB.TryGet<int>("foo", token: TestContext.Current.CancellationToken);
 		Assert.Equal(1, factoryExecutionCount);
 		Assert.True(maybeFooA3.HasValue);
 		Assert.NotEqual(1, maybeFooA3.Value);
