@@ -18,15 +18,3 @@ jobs:
     - run: dotnet --info
     - name: Build solution and run all tests
       run: dotnet test --verbosity normal -- --report-trx --results-directory '${{ env.TEST_RESULTS }}'
-
-    - name: Publish test results
-      uses: EnricoMi/publish-unit-test-result-action/linux@v2
-      if: ${{ success() || failure() }}
-      with:
-        files: '${{ env.TEST_RESULTS }}/*.trx'
-        check_name: "Test results"
-        report_individual_runs: true
-        action_fail: true
-        time_unit: milliseconds
-        #ignore_runs: true
-        compare_to_earlier_commit: false
