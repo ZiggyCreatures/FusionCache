@@ -522,8 +522,10 @@ public sealed partial class FusionCache
 
 					if (RequiresDistributedOperations(options))
 					{
-						await DistributedSetEntryAsync<TValue>(operationId, key, lateEntry, options, distributedLockObj, CancellationToken.None).ConfigureAwait(false);
+						// THE DISTRIBUTED SET RELEASES THE LOCK, EVEN WHEN IT THROWS
+						var tmpDistributedLockObj = distributedLockObj;
 						distributedLockObj = null;
+						await DistributedSetEntryAsync<TValue>(operationId, key, lateEntry, options, tmpDistributedLockObj, CancellationToken.None).ConfigureAwait(false);
 					}
 
 					// EVENT
@@ -550,7 +552,7 @@ public sealed partial class FusionCache
 					memoryLockObj = ReleaseMemoryLock(operationId, key, memoryLockObj);
 
 				if (distributedLockObj is not null)
-					distributedLockObj = await ReleaseDistributedLockAsync(operationId, key, distributedLockObj, options, CancellationToken.None).ConfigureAwait(false);
+					distributedLockObj = await ReleaseDistributedLockAsync(operationId, key, distributedLockObj, options).ConfigureAwait(false);
 			}
 		});
 	}
@@ -647,7 +649,7 @@ public sealed partial class FusionCache
 		return _dla!.AcquireLock(operationId, key, timeout, options, token);
 	}
 
-	private async ValueTask<object?> ReleaseDistributedLockAsync(string operationId, string key, object? lockObj, FusionCacheEntryOptions options, CancellationToken token)
+	private async ValueTask<object?> ReleaseDistributedLockAsync(string operationId, string key, object? lockObj, FusionCacheEntryOptions options)
 	{
 		if (lockObj is null)
 			return null;
@@ -655,10 +657,10 @@ public sealed partial class FusionCache
 		if (HasDistributedLocker == false)
 			throw new InvalidOperationException("No distributed locker has been configured for this FusionCache instance.");
 
-		return await _dla!.ReleaseDistributedLockAsync(operationId, key, lockObj, options, token).ConfigureAwait(false);
+		return await _dla!.ReleaseDistributedLockAsync(operationId, key, lockObj, options, CancellationToken.None).ConfigureAwait(false);
 	}
 
-	private object? ReleaseDistributedLock(string operationId, string key, object? lockObj, FusionCacheEntryOptions options, CancellationToken token)
+	private object? ReleaseDistributedLock(string operationId, string key, object? lockObj, FusionCacheEntryOptions options)
 	{
 		if (lockObj is null)
 			return null;
@@ -666,7 +668,37 @@ public sealed partial class FusionCache
 		if (HasDistributedLocker == false)
 			throw new InvalidOperationException("No distributed locker has been configured for this FusionCache instance.");
 
-		return _dla!.ReleaseDistributedLock(operationId, key, lockObj, options, token);
+		return _dla!.ReleaseDistributedLock(operationId, key, lockObj, options, CancellationToken.None);
+	}
+
+	// CALLED WHILE ANOTHER EXCEPTION IS IN FLIGHT: A FAILED RELEASE MUST NOT HIDE IT, AND THE LOCK IS NO LONGER OURS EITHER WAY
+	private async ValueTask<object?> ReleaseDistributedLockQuietlyAsync(string operationId, string key, object? lockObj, FusionCacheEntryOptions options)
+	{
+		try
+		{
+			await ReleaseDistributedLockAsync(operationId, key, lockObj, options).ConfigureAwait(false);
+		}
+		catch
+		{
+			// EMPTY
+		}
+
+		return null;
+	}
+
+	// CALLED WHILE ANOTHER EXCEPTION IS IN FLIGHT: A FAILED RELEASE MUST NOT HIDE IT, AND THE LOCK IS NO LONGER OURS EITHER WAY
+	private object? ReleaseDistributedLockQuietly(string operationId, string key, object? lockObj, FusionCacheEntryOptions options)
+	{
+		try
+		{
+			ReleaseDistributedLock(operationId, key, lockObj, options);
+		}
+		catch
+		{
+			// EMPTY
+		}
+
+		return null;
 	}
 
 	// FACTORY STUFF
