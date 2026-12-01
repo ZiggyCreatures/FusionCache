@@ -125,7 +125,7 @@ public partial class FusionCache
 
 			// DISTRIBUTED LOCK
 			if (distributedLockObj is not null)
-				distributedLockObj = ReleaseDistributedLock(operationId, key, distributedLockObj, options, CancellationToken.None);
+				distributedLockObj = ReleaseDistributedLock(operationId, key, distributedLockObj, options);
 
 			return;
 		}
@@ -438,7 +438,7 @@ public partial class FusionCache
 
 			// DISTRIBUTED LOCK
 			if (distributedLockObj is not null)
-				distributedLockObj = ReleaseDistributedLock(operationId, key, distributedLockObj, options, token);
+				distributedLockObj = ReleaseDistributedLockQuietly(operationId, key, distributedLockObj, options);
 
 			throw;
 		}
@@ -452,7 +452,7 @@ public partial class FusionCache
 			{
 				// DISTRIBUTED LOCK
 				if (distributedLockObj is not null)
-					distributedLockObj = ReleaseDistributedLock(operationId, key, distributedLockObj, options, token);
+					distributedLockObj = ReleaseDistributedLock(operationId, key, distributedLockObj, options);
 			}
 		}
 
@@ -463,10 +463,16 @@ public partial class FusionCache
 			{
 				if (RequiresDistributedOperations(options))
 				{
-					DistributedSetEntry<TValue>(operationId, key, entry, options, distributedLockObj, token);
+					// THE DISTRIBUTED SET RELEASES THE LOCK, EVEN WHEN IT THROWS
+					var tmpDistributedLockObj = distributedLockObj;
 					distributedLockObj = null;
+					DistributedSetEntry<TValue>(operationId, key, entry, options, tmpDistributedLockObj, token);
 				}
 			}
+
+			// DISTRIBUTED LOCK: NOT HANDED TO A DISTRIBUTED OPERATION (FOR EXAMPLE THE FACTORY SKIPPED THEM ALL)
+			if (distributedLockObj is not null)
+				distributedLockObj = ReleaseDistributedLock(operationId, key, distributedLockObj, options);
 
 			// EVENT
 			_events.OnMiss(operationId, key, activity);
@@ -1281,82 +1287,118 @@ public partial class FusionCache
 		var mustAwaitCompletion = MustAwaitDistributedOperations(options);
 		var isBackground = !mustAwaitCompletion;
 
-		RunUtils.RunSyncActionAdvanced(
-			ct1 =>
-			{
-				// DISTRIBUTED CACHE
-				var dca = DistributedCacheAccessor;
-				if (dca.ShouldWrite(options))
+		// DISTRIBUTED LOCKER: NOBODY OBSERVES A SKIPPED BACKGROUND ACTION, SO THE CALLER'S TOKEN MUST NOT SKIP THE ACTION THAT RELEASES THE LOCK
+		var dispatchToken = distributedLockObj is not null && isBackground ? CancellationToken.None : token;
+
+		try
+		{
+			// THE DISPATCH MAY IGNORE THE TOKEN: A TOKEN THAT IS ALREADY CANCELED STILL STOPS THE OPERATION
+			token.ThrowIfCancellationRequested();
+
+			RunUtils.RunSyncActionAdvanced(
+				ct1 =>
 				{
-					var dcaSuccess = false;
+					// DISTRIBUTED LOCKER: WHOEVER TAKES THE LOCK RELEASES IT; HERE THE PUBLICATION IGNORES THE CALLER'S TOKEN, SO THE LOCK IS RELEASED ONLY AFTER THE WRITE
+					var lockObj = Interlocked.Exchange(ref distributedLockObj, null);
+					var holdsLock = lockObj is not null;
+					var publicationToken = holdsLock ? CancellationToken.None : ct1;
+
 					try
 					{
-						if (dca!.IsCurrentlyUsable(operationId, key))
+						try
 						{
-							dcaSuccess = distributedCacheAction(dca, isBackground, ct1);
-						}
-					}
-					catch
-					{
-						//TryAddAutoRecoveryItem(operationId, key, action, timestamp, options, null);
-						throw;
-					}
-
-					if (dcaSuccess == false)
-					{
-						AutoRecovery.TryAddItem(operationId, key, action, timestamp, options);
-						return;
-					}
-				}
-
-				// DISTRIBUTED LOCKER
-				if (distributedLockObj is not null)
-					distributedLockObj = ReleaseDistributedLock(operationId, key, distributedLockObj, options, token);
-
-				var mustAwaitBackplaneCompletion = isBackground || MustAwaitBackplaneOperations(options);
-				var isBackplaneBackground = isBackground || !mustAwaitBackplaneCompletion;
-
-				RunUtils.RunSyncActionAdvanced(
-					ct2 =>
-					{
-						// BACKPLANE
-						var bpa = BackplaneAccessor;
-						if (bpa.ShouldWrite(options))
-						{
-							var bpaSuccess = false;
-							try
+							// DISTRIBUTED CACHE
+							var dca = DistributedCacheAccessor;
+							if (dca.ShouldWrite(options))
 							{
-								if (bpa!.IsCurrentlyUsable(operationId, key))
+								var dcaSuccess = false;
+								try
 								{
-									bpaSuccess = backplaneAction(bpa, isBackplaneBackground, ct2);
+									if (dca!.IsCurrentlyUsable(operationId, key))
+									{
+										dcaSuccess = distributedCacheAction(dca, isBackground, publicationToken);
+									}
+								}
+								catch
+								{
+									//TryAddAutoRecoveryItem(operationId, key, action, timestamp, options, null);
+									throw;
+								}
+
+								if (dcaSuccess == false)
+								{
+									AutoRecovery.TryAddItem(operationId, key, action, timestamp, options);
+									return;
 								}
 							}
-							catch
-							{
-								throw;
-							}
-
-							if (bpaSuccess == false)
-							{
-								AutoRecovery.TryAddItem(operationId, key, action, timestamp, options);
-							}
 						}
-					},
-					Timeout.InfiniteTimeSpan,
-					false,
-					mustAwaitBackplaneCompletion,
-					null,
-					true,
-					token
-				);
-			},
-			Timeout.InfiniteTimeSpan,
-			false,
-			mustAwaitCompletion,
-			null,
-			true,
-			token
-		);
+						catch
+						{
+							lockObj = ReleaseDistributedLockQuietly(operationId, key, lockObj, options);
+							throw;
+						}
+						finally
+						{
+							if (lockObj is not null)
+								ReleaseDistributedLock(operationId, key, lockObj, options);
+						}
+
+						var mustAwaitBackplaneCompletion = isBackground || MustAwaitBackplaneOperations(options);
+						var isBackplaneBackground = isBackground || !mustAwaitBackplaneCompletion;
+
+						RunUtils.RunSyncActionAdvanced(
+							ct2 =>
+							{
+								// BACKPLANE
+								var bpa = BackplaneAccessor;
+								if (bpa.ShouldWrite(options))
+								{
+									var bpaSuccess = false;
+									try
+									{
+										if (bpa!.IsCurrentlyUsable(operationId, key))
+										{
+											bpaSuccess = backplaneAction(bpa, isBackplaneBackground, ct2);
+										}
+									}
+									catch
+									{
+										throw;
+									}
+
+									if (bpaSuccess == false)
+									{
+										AutoRecovery.TryAddItem(operationId, key, action, timestamp, options);
+									}
+								}
+							},
+							Timeout.InfiniteTimeSpan,
+							false,
+							mustAwaitBackplaneCompletion,
+							null,
+							true,
+							publicationToken
+						);
+					}
+					catch when (holdsLock && ct1.IsCancellationRequested)
+					{
+						// EMPTY: THE CALLER STOPPED WAITING AND GETS ITS CANCELLATION, SO AS FOR A BACKGROUND OPERATION THE ERROR IS ONLY LOGGED
+					}
+				},
+				Timeout.InfiniteTimeSpan,
+				false,
+				mustAwaitCompletion,
+				null,
+				true,
+				dispatchToken
+			);
+		}
+		catch
+		{
+			// DISTRIBUTED LOCKER: THE LOCK IS STILL HERE ONLY IF THE ACTION DID NOT TAKE IT, FOR EXAMPLE BECAUSE THE TOKEN WAS CANCELED FIRST
+			ReleaseDistributedLockQuietly(operationId, key, Interlocked.Exchange(ref distributedLockObj, null), options);
+			throw;
+		}
 	}
 
 	private void DistributedSetEntry<TValue>(string operationId, string key, IFusionCacheEntry entry, FusionCacheEntryOptions options, object? distributedLockObj, CancellationToken token)
