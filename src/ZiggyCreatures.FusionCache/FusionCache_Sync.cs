@@ -321,7 +321,9 @@ public partial class FusionCache
 						var value = factory(null!, CancellationToken.None);
 						hasNewValue = true;
 
-						entry = FusionCacheMemoryEntry<TValue>.CreateFromOptions(value, GetSerializedValueFromValue(operationId, key, value, options), null, tags, options, isStale, null, null);
+						var shouldUseDistributedCache = dca.ShouldWrite(options) && dca.ShouldRead(options);
+
+						entry = FusionCacheMemoryEntry<TValue>.CreateFromOptions(value, GetSerializedValueFromValue(operationId, key, value, options), null, tags, options, isStale, null, null, shouldUseDistributedCache);
 					}
 					else
 					{
@@ -382,10 +384,11 @@ public partial class FusionCache
 								activityForFactory?.Dispose();
 
 								hasNewValue = true;
-
 								UpdateAdaptiveOptions(ctx, ref options);
 
-								entry = FusionCacheMemoryEntry<TValue>.CreateFromOptions(value, GetSerializedValueFromValue(operationId, key, value, options), timestamp, ctx.Tags, options, isStale, ctx.LastModified?.UtcTicks, ctx.ETag);
+								var shouldUseDistributedCache = dca.ShouldWrite(options) && dca.ShouldRead(options);
+
+								entry = FusionCacheMemoryEntry<TValue>.CreateFromOptions(value, GetSerializedValueFromValue(operationId, key, value, options), timestamp, ctx.Tags, options, isStale, ctx.LastModified?.UtcTicks, ctx.ETag, shouldUseDistributedCache);
 
 								// EVENTS
 								_events.OnFactorySuccess(operationId, key);
@@ -868,8 +871,10 @@ public partial class FusionCache
 
 		try
 		{
+			var dca = DistributedCacheAccessor;
+			var shouldUseDistributedCache = dca.ShouldWrite(options) && dca.ShouldRead(options);
 			// TODO: MAYBE FIND A WAY TO PASS LASTMODIFIED/ETAG HERE
-			var entry = FusionCacheMemoryEntry<TValue>.CreateFromOptions(value, GetSerializedValueFromValue(operationId, key, value, options), null, tagsArray, options, false, null, null);
+			var entry = FusionCacheMemoryEntry<TValue>.CreateFromOptions(value, GetSerializedValueFromValue(operationId, key, value, options), null, tagsArray, options, false, null, null, shouldUseDistributedCache);
 
 			if (_mca.ShouldWrite(options))
 			{
