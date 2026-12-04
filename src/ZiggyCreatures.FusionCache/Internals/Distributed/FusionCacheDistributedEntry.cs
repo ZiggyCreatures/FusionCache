@@ -106,7 +106,7 @@ public sealed class FusionCacheDistributedEntry<TValue>
 		FusionCacheEntryMetadata? metadata = null;
 		if (FusionCacheInternalUtils.RequiresMetadata(options, entry.Metadata))
 		{
-			var eagerExp = FusionCacheInternalUtils.GetNormalizedEagerExpirationTimestamp(isStale, options.EagerRefreshThreshold, entry.LogicalExpirationTimestamp, entry.Timestamp);
+			var eagerExp = isStale ? null : entry.Metadata?.EagerExpirationTimestamp;
 
 			metadata = new FusionCacheEntryMetadata(
 				isStale,
