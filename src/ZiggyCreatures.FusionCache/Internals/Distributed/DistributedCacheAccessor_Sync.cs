@@ -175,7 +175,7 @@ internal partial class DistributedCacheAccessor
 				// EVENT
 				_events.OnSet(operationId, key);
 			},
-			"setting entry in distributed" + isBackground.ToString(" (background)"),
+			GetSetEntryDescription(isBackground),
 			options,
 			token
 		);
@@ -392,7 +392,7 @@ internal partial class DistributedCacheAccessor
 				// EVENT
 				_events.OnRemove(operationId, key);
 			},
-			"removing entry from distributed" + isBackground.ToString(" (background)"),
+			GetRemoveEntryDescription(isBackground),
 			options,
 			token
 		);
