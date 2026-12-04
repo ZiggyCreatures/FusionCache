@@ -1,8 +1,10 @@
 using FusionCacheTests.Stuff;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
 using ZiggyCreatures.Caching.Fusion;
 using ZiggyCreatures.Caching.Fusion.Locking.Distributed;
+using ZiggyCreatures.Caching.Fusion.Locking.Distributed.Memory;
 
 namespace FusionCacheTests;
 
@@ -70,6 +72,30 @@ public class DistributedLockerTests
 		Assert.True(locker.AcquireCalls > 0);
 		// ...and the caller cancellation must NOT be logged as a distributed lock error.
 		Assert.DoesNotContain(logger.Items, x => x.Message.Contains(DistributedLockAcquireErrorMessage));
+	}
+
+	[Fact]
+	public void MemoryDistributedLockerImplementsIDisposableAndIsDisposedByServiceProvider()
+	{
+		var services = new ServiceCollection();
+		services.AddSingleton<IFusionCacheDistributedLocker>(_ => new MemoryDistributedLocker(new MemoryDistributedLockerOptions()));
+
+		IFusionCacheDistributedLocker locker;
+		using (var serviceProvider = services.BuildServiceProvider())
+		{
+			locker = serviceProvider.GetRequiredService<IFusionCacheDistributedLocker>();
+			Assert.IsAssignableFrom<IDisposable>(locker);
+
+			var lockObj = locker.AcquireLock("cache", "instance", "op", "key", "lock", TimeSpan.FromSeconds(1), null, TestContext.Current.CancellationToken);
+			Assert.NotNull(lockObj);
+			locker.ReleaseLock("cache", "instance", "op", "key", "lock", lockObj, null, TestContext.Current.CancellationToken);
+		}
+
+		// ServiceProvider.Dispose() should have disposed the locker's underlying MemoryCache
+		Assert.ThrowsAny<Exception>(() =>
+		{
+			locker.AcquireLock("cache", "instance", "op", "key", "lock", TimeSpan.FromSeconds(1), null, TestContext.Current.CancellationToken);
+		});
 	}
 
 	// A distributed locker that mimics Medallion.DistributedLock's BusyWaitHelper when the caller's
