@@ -8,6 +8,8 @@
 		<TreatWarningsAsErrors>false</TreatWarningsAsErrors>
 		<UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
 		<TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
+		<!-- THE CACHE STAMPEDE TESTS BLOCK UP TO 1000 THREAD POOL THREADS AT ONCE: WITHOUT THIS FLOOR THE POOL ADDS THREADS ONE AT A TIME, AND MEANWHILE NO TIMER OR CONTINUATION OF THE TESTS RUNNING IN PARALLEL GETS A THREAD -->
+		<ThreadPoolMinThreads>1024</ThreadPoolMinThreads>
 	</PropertyGroup>
 
 	<ItemGroup>
