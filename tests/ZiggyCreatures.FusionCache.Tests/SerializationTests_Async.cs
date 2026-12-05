@@ -2,6 +2,7 @@
 using Microsoft.Extensions.Logging;
 using Xunit;
 using ZiggyCreatures.Caching.Fusion;
+using ZiggyCreatures.Caching.Fusion.Chaos;
 using ZiggyCreatures.Caching.Fusion.Internals;
 using ZiggyCreatures.Caching.Fusion.Internals.Distributed;
 using ZiggyCreatures.Caching.Fusion.Serialization;
@@ -179,6 +180,32 @@ public partial class SerializationTests
 		await Task.Delay(2_000, TestContext.Current.CancellationToken);
 		var messages2 = logger2.Items.Where(x => x.LogLevel == logLevel && x.Message.Contains("System.Text.Json", StringComparison.InvariantCultureIgnoreCase)).ToArray();
 		Assert.Empty(messages2);
+	}
+
+	[Fact]
+	public async Task ChaosSerializerRespectsCancellationTokenDuringDelayAsync()
+	{
+		var innerSerializer = new FusionCacheSystemTextJsonSerializer();
+		var sampleData = innerSerializer.Serialize(SampleString);
+
+		var chaosSerializer = new ChaosSerializer(innerSerializer);
+		chaosSerializer.SetAlwaysDelayExactly(TimeSpan.FromSeconds(10));
+
+		var canceledToken = new CancellationToken(canceled: true);
+
+		await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+		{
+			await chaosSerializer.SerializeAsync(SampleString, canceledToken)
+				.AsTask()
+				.WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
+		});
+
+		await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+		{
+			await chaosSerializer.DeserializeAsync<string>(sampleData, canceledToken)
+				.AsTask()
+				.WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
+		});
 	}
 
 	//[Theory]
