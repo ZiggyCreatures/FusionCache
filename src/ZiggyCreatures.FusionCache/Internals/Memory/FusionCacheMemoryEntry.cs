@@ -83,22 +83,52 @@ internal sealed class FusionCacheMemoryEntry<TValue>
 		return FusionCacheInternalUtils.ToLogString(this, false) ?? "";
 	}
 
-	public static FusionCacheMemoryEntry<TValue> CreateFromOptions(object? value, byte[]? serializedValue, long? timestamp, string[]? tags, FusionCacheEntryOptions options, bool isStale, long? lastModifiedTimestamp, string? etag)
+	public static FusionCacheMemoryEntry<TValue> CreateFromOptions(object? value, byte[]? serializedValue, long? timestamp, string[]? tags, FusionCacheEntryOptions options, bool isStale, long? lastModifiedTimestamp, string? etag, bool shouldUseDistributedCache)
 	{
-		var exp = FusionCacheInternalUtils.GetNormalizedAbsoluteExpirationTimestamp(isStale ? options.FailSafeThrottleDuration : options.MemoryCacheDuration.GetValueOrDefault(options.Duration), options, isStale == false);
+		var now = FusionCacheInternalUtils.GetCurrentTimestamp();
+		var entryTimestamp = timestamp ?? now;
+
+		var exp = FusionCacheInternalUtils.GetNormalizedAbsoluteExpirationTimestamp(isStale ? options.FailSafeThrottleDuration : options.MemoryCacheDuration.GetValueOrDefault(options.Duration), options, isStale == false, new DateTimeOffset(now, TimeSpan.Zero));
+
 
 		FusionCacheEntryMetadata? metadata = null;
 		if (FusionCacheInternalUtils.RequiresMetadata(options, isStale, lastModifiedTimestamp, etag))
 		{
-			var eagerExp = FusionCacheInternalUtils.GetNormalizedEagerExpirationTimestamp(isStale, options.EagerRefreshThreshold, exp);
+			var refreshExp = exp;
 
-			metadata = new FusionCacheEntryMetadata(isStale, eagerExp, etag, lastModifiedTimestamp, options.Size, (byte)options.Priority);
+			if (shouldUseDistributedCache && !isStale)
+			{
+				refreshExp = FusionCacheInternalUtils
+					.GetNormalizedAbsoluteExpirationTimestamp(
+						options.DistributedCacheDuration.GetValueOrDefault(options.Duration),
+						options,
+						false,
+						new DateTimeOffset(entryTimestamp, TimeSpan.Zero)
+					);
+			}
+
+			var eagerExp = FusionCacheInternalUtils
+				.GetNormalizedEagerExpirationTimestamp(
+					isStale,
+					options.EagerRefreshThreshold,
+					refreshExp,
+					shouldUseDistributedCache ? entryTimestamp : now
+				);
+
+			metadata = new FusionCacheEntryMetadata(
+				isStale,
+				eagerExp,
+				etag,
+				lastModifiedTimestamp,
+				options.Size,
+				(byte)options.Priority
+			);
 		}
 
 		return new FusionCacheMemoryEntry<TValue>(
 			value,
 			serializedValue,
-			timestamp ?? FusionCacheInternalUtils.GetCurrentTimestamp(),
+			entryTimestamp,
 			exp,
 			tags,
 			metadata,
@@ -112,7 +142,9 @@ internal sealed class FusionCacheMemoryEntry<TValue>
 		if (FusionCacheInternalUtils.RequiresMetadata(options, entry.Metadata))
 		{
 			var isStale = entry.IsStale();
-			var eagerExp = FusionCacheInternalUtils.GetNormalizedEagerExpirationTimestamp(isStale, options.EagerRefreshThreshold, entry.LogicalExpirationTimestamp);
+			var eagerExp = isStale
+				? null
+				: entry.Metadata?.EagerExpirationTimestamp;
 
 			metadata = new FusionCacheEntryMetadata(
 				isStale,
