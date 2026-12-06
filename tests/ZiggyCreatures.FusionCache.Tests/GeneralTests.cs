@@ -7,6 +7,7 @@ using Newtonsoft.Json;
 using Xunit;
 using ZiggyCreatures.Caching.Fusion;
 using ZiggyCreatures.Caching.Fusion.Backplane.Memory;
+using ZiggyCreatures.Caching.Fusion.Locking;
 using ZiggyCreatures.Caching.Fusion.Serialization.SystemTextJson;
 
 namespace FusionCacheTests;
@@ -323,5 +324,33 @@ public partial class GeneralTests
 		}
 
 		Assert.True(true);
+	}
+
+	[Fact]
+	public void CanDisposeOwnedMemoryLocker()
+	{
+		var cache = new FusionCache(new FusionCacheOptions());
+		var locker = TestsUtils.GetMemoryLocker(cache);
+		cache.Dispose();
+
+		Assert.NotNull(locker);
+		Assert.Throws<ObjectDisposedException>(() =>
+		{
+			locker.AcquireLock(cache.CacheName, cache.InstanceId, "", "foo", TimeSpan.Zero, null, TestContext.Current.CancellationToken);
+		});
+	}
+
+	[Fact]
+	public void AvoidsDisposeNonOwnedMemoryLocker()
+	{
+		var locker = new StandardMemoryLocker();
+		var cache = new FusionCache(new FusionCacheOptions(), memoryLocker: locker);
+		cache.Dispose();
+
+		Assert.NotNull(locker);
+		Assert.True(true);
+
+		var lockObj = locker.AcquireLock(cache.CacheName, cache.InstanceId, "", "foo", TimeSpan.Zero, null, TestContext.Current.CancellationToken);
+		locker.ReleaseLock(cache.CacheName, cache.InstanceId, "", "foo", lockObj, null);
 	}
 }

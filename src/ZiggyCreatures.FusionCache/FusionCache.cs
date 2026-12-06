@@ -38,6 +38,7 @@ public sealed partial class FusionCache
 
 	// MEMORY LOCKER
 	private IFusionCacheMemoryLocker _memoryLocker;
+	private bool _memoryLockerIsOwned;
 
 	// MEMORY CACHE
 	private MemoryCacheAccessor _mca;
@@ -176,7 +177,16 @@ public sealed partial class FusionCache
 		}
 
 		// MEMORY LOCKER
-		_memoryLocker = memoryLocker ?? new StandardMemoryLocker();
+		if (memoryLocker is not null)
+		{
+			_memoryLocker = memoryLocker;
+			_memoryLockerIsOwned = false;
+		}
+		else
+		{
+			_memoryLocker = new StandardMemoryLocker();
+			_memoryLockerIsOwned = true;
+		}
 
 		// EVENTS
 		_events = new FusionCacheEventsHub(this, _options, _logger);
@@ -1370,7 +1380,10 @@ public sealed partial class FusionCache
 		_autoRecovery = null;
 
 #pragma warning disable CS8625 // Cannot convert null literal to non-nullable reference type.
-		_memoryLocker.Dispose();
+		if (_memoryLockerIsOwned)
+		{
+			_memoryLocker.Dispose();
+		}
 		_memoryLocker = null;
 
 		_mca.Dispose();
