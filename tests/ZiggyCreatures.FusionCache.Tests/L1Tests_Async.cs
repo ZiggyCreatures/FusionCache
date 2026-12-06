@@ -358,6 +358,29 @@ public partial class L1Tests
 	}
 
 	[Fact]
+	public async Task GetOrSetWithDefaultValueDoesNotEagerRefreshAsync()
+	{
+		using var cache = new FusionCache(new FusionCacheOptions());
+		var options = new FusionCacheEntryOptions(TimeSpan.FromMinutes(10)) { EagerRefreshThreshold = 0.0001f };
+		var refreshed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+		await cache.GetOrSetAsync("foo", 42, options, token: TestContext.Current.CancellationToken);
+		// PAST THE EAGER REFRESH THRESHOLD (0.01% OF 10 MIN = 60 MS)
+		await Task.Delay(TimeSpan.FromMilliseconds(300), TestContext.Current.CancellationToken);
+		var value = await cache.GetOrSetAsync("foo", 21, options, token: TestContext.Current.CancellationToken);
+		// A DEFAULT VALUE CALL MUST NOT CONSUME THE EAGER REFRESH: THE NEXT CALL WITH A FACTORY STILL STARTS IT
+		var valueWithFactory = await cache.GetOrSetAsync<int>("foo", (_, _) =>
+		{
+			refreshed.TrySetResult();
+			return Task.FromResult(84);
+		}, options: options, token: TestContext.Current.CancellationToken);
+
+		Assert.Equal(42, value);
+		Assert.Equal(42, valueWithFactory);
+		await refreshed.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+	}
+
+	[Fact]
 	public async Task ThrottleDurationWorksCorrectlyAsync()
 	{
 		using var cache = new FusionCache(new FusionCacheOptions());
