@@ -96,6 +96,8 @@ internal sealed class StandardMemoryLocker
 	/// <inheritdoc/>
 	public async ValueTask<object?> AcquireLockAsync(string cacheName, string cacheInstanceId, string operationId, string key, TimeSpan timeout, ILogger? logger, CancellationToken token)
 	{
+		CheckDisposed();
+
 		var semaphore = GetSemaphore(cacheName, cacheInstanceId, key, logger);
 
 		var acquired = await semaphore.WaitAsync(timeout, token).ConfigureAwait(false);
@@ -106,6 +108,8 @@ internal sealed class StandardMemoryLocker
 	/// <inheritdoc/>
 	public object? AcquireLock(string cacheName, string cacheInstanceId, string operationId, string key, TimeSpan timeout, ILogger? logger, CancellationToken token)
 	{
+		CheckDisposed();
+
 		var semaphore = GetSemaphore(cacheName, cacheInstanceId, key, logger);
 
 		var acquired = semaphore.Wait(timeout, token);
@@ -116,6 +120,8 @@ internal sealed class StandardMemoryLocker
 	/// <inheritdoc/>
 	public void ReleaseLock(string cacheName, string cacheInstanceId, string operationId, string key, object? lockObj, ILogger? logger)
 	{
+		CheckDisposed();
+
 		if (lockObj is null)
 			return;
 
@@ -128,6 +134,12 @@ internal sealed class StandardMemoryLocker
 			if (logger?.IsEnabled(LogLevel.Warning) ?? false)
 				logger.Log(LogLevel.Warning, exc, "FUSION [N={CacheName} I={CacheInstanceId}] (O={CacheOperationId} K={CacheKey}): an error occurred while trying to release a SemaphoreSlim in the standard memory locker", cacheName, cacheInstanceId, operationId, key);
 		}
+	}
+
+	private void CheckDisposed()
+	{
+		if (_disposedValue)
+			throw new ObjectDisposedException(nameof(StandardMemoryLocker));
 	}
 
 	// IDISPOSABLE

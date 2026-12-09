@@ -299,6 +299,29 @@ public partial class L1Tests
 	}
 
 	[Fact]
+	public void GetOrSetWithDefaultValueDoesNotEagerRefresh()
+	{
+		using var cache = new FusionCache(new FusionCacheOptions());
+		var options = new FusionCacheEntryOptions(TimeSpan.FromMinutes(10)) { EagerRefreshThreshold = 0.0001f };
+		using var refreshed = new ManualResetEventSlim();
+
+		cache.GetOrSet("foo", 42, options, token: TestContext.Current.CancellationToken);
+		// PAST THE EAGER REFRESH THRESHOLD (0.01% OF 10 MIN = 60 MS)
+		Thread.Sleep(TimeSpan.FromMilliseconds(300));
+		var value = cache.GetOrSet("foo", 21, options, token: TestContext.Current.CancellationToken);
+		// A DEFAULT VALUE CALL MUST NOT CONSUME THE EAGER REFRESH: THE NEXT CALL WITH A FACTORY STILL STARTS IT
+		var valueWithFactory = cache.GetOrSet<int>("foo", (_, _) =>
+		{
+			refreshed.Set();
+			return 84;
+		}, options: options, token: TestContext.Current.CancellationToken);
+
+		Assert.Equal(42, value);
+		Assert.Equal(42, valueWithFactory);
+		Assert.True(refreshed.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+	}
+
+	[Fact]
 	public void ThrottleDurationWorksCorrectly()
 	{
 		using var cache = new FusionCache(new FusionCacheOptions());

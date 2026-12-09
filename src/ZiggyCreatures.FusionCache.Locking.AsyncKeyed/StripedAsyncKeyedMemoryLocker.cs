@@ -60,8 +60,19 @@ public sealed class StripedAsyncKeyedMemoryLocker
 		}
 	}
 
+	// IDISPOSABLE
+	private bool _disposedValue;
+
 	/// <inheritdoc/>
 	public void Dispose()
 	{
+		if (_disposedValue)
+		{
+			return;
+		}
+
+		_locker?.Dispose();
+
+		_disposedValue = true;
 	}
 }
