@@ -131,7 +131,6 @@ internal sealed class FusionCacheMemoryEntry<TValue>
 
 			if (entry.LogicalExpirationTimestamp > correctTimestamp)
 			{
-				//Console.WriteLine($"!!! FUCK !!! (DIFFERENCE: {entry.LogicalExpirationTimestamp - correctTimestamp} ticks - {TimeSpan.FromTicks(entry.LogicalExpirationTimestamp - correctTimestamp)} sec)");
 				logicalExpirationTimestamp = correctTimestamp;
 			}
 		}

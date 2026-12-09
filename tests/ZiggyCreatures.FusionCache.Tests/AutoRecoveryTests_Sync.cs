@@ -620,4 +620,172 @@ public partial class AutoRecoveryTests
 		Assert.Equal(30, vA3);
 		Assert.Equal(30, vB3);
 	}
+
+	[Theory]
+	[ClassData(typeof(SerializerTypesClassData))]
+	public void CanHandleBackplaneErrors(SerializerType serializerType)
+	{
+		var backplaneConnectionId = Guid.NewGuid().ToString("N");
+
+		var defaultOptions = new FusionCacheOptions
+		{
+			AutoRecoveryDelay = TimeSpan.FromSeconds(1)
+		};
+
+		var distributedCache = new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions()));
+
+		// SETUP CACHE A
+		var backplaneA = new MemoryBackplane(new MemoryBackplaneOptions() { ConnectionId = backplaneConnectionId });
+		var chaosBackplaneA = new ChaosBackplane(backplaneA, logger: CreateXUnitLogger<ChaosBackplane>());
+		var optionsA = CreateFusionCacheOptions();
+		optionsA.AutoRecoveryDelay = defaultOptions.AutoRecoveryDelay;
+		using var cacheA = new FusionCache(optionsA, logger: CreateXUnitLogger<FusionCache>());
+
+		cacheA.DefaultEntryOptions.Duration = TimeSpan.FromMinutes(10);
+		cacheA.DefaultEntryOptions.AllowBackgroundBackplaneOperations = false;
+
+		cacheA.SetupDistributedCache(distributedCache, TestsUtils.GetSerializer(serializerType));
+		cacheA.SetupBackplane(chaosBackplaneA);
+
+		// SETUP CACHE B
+		var backplaneB = new MemoryBackplane(new MemoryBackplaneOptions() { ConnectionId = backplaneConnectionId });
+		var chaosBackplaneB = new ChaosBackplane(backplaneB, logger: CreateXUnitLogger<ChaosBackplane>());
+		var optionsB = CreateFusionCacheOptions();
+		optionsB.AutoRecoveryDelay = defaultOptions.AutoRecoveryDelay;
+		using var cacheB = new FusionCache(optionsB, logger: CreateXUnitLogger<FusionCache>());
+
+		cacheB.DefaultEntryOptions.Duration = TimeSpan.FromMinutes(10);
+		cacheB.DefaultEntryOptions.AllowBackgroundBackplaneOperations = false;
+
+		cacheB.SetupDistributedCache(distributedCache, TestsUtils.GetSerializer(serializerType));
+		cacheB.SetupBackplane(chaosBackplaneB);
+
+		Thread.Sleep(InitialBackplaneDelay);
+
+		// SET ON CACHE A AND ON DISTRIBUTED CACHE + NOTIFY ON BACKPLANE
+		var vA0 = cacheA.GetOrSet<int>("foo", _ => 10, token: TestContext.Current.CancellationToken);
+
+		// GET FROM DISTRIBUTED CACHE AND SET IT ON CACHE B
+		var vB0 = cacheB.GetOrSet<int>("foo", _ => 20, token: TestContext.Current.CancellationToken);
+
+		// IN-SYNC
+		Assert.Equal(10, vA0);
+		Assert.Equal(10, vB0);
+
+		// DISABLE BACKPLANE
+		chaosBackplaneA.SetAlwaysThrow();
+		chaosBackplaneB.SetAlwaysThrow();
+
+		// SET ON CACHE B
+		cacheB.Set<int>("foo", 30, token: TestContext.Current.CancellationToken);
+
+		// GET FROM CACHE A
+		var vA1 = cacheA.GetOrSet<int>("foo", _ => 31, token: TestContext.Current.CancellationToken);
+
+		// GET FROM CACHE B
+		var vB1 = cacheB.GetOrSet<int>("foo", _ => 40, token: TestContext.Current.CancellationToken);
+
+		Assert.Equal(10, vA1);
+		Assert.Equal(30, vB1);
+
+		// RE-ENABLE BACKPLANE
+		chaosBackplaneA.SetNeverThrow();
+		chaosBackplaneB.SetNeverThrow();
+
+		// ALLOW AUTO-RECOVERY TO KICK IN
+		Thread.Sleep(defaultOptions.AutoRecoveryDelay + AutoRecoverySafeAllowance);
+
+		cacheA.AutoRecovery.WaitQueueProcessing();
+		cacheB.AutoRecovery.WaitQueueProcessing();
+
+		// SET ON CACHE A AND ON DISTRIBUTED CACHE + NOTIFY ON BACKPLANE
+		var vA2 = cacheA.GetOrSet<int>("foo", _ => 50, token: TestContext.Current.CancellationToken);
+
+		Thread.Sleep(TimeSpan.FromMilliseconds(500));
+
+		// GET FROM DISTRIBUTED CACHE AND SET IT ON CACHE B
+		var vB2 = cacheB.GetOrSet<int>("foo", _ => 60, token: TestContext.Current.CancellationToken);
+
+		Assert.Equal(30, vA2);
+		Assert.Equal(30, vB2);
+	}
+
+	[Theory]
+	[ClassData(typeof(SerializerTypesClassData))]
+	public void CanHandleBackplaneErrorsWithTagging(SerializerType serializerType)
+	{
+		var backplaneConnectionId = Guid.NewGuid().ToString("N");
+		var logger = CreateXUnitLogger<FusionCache>();
+
+		var defaultOptions = new FusionCacheOptions
+		{
+			AutoRecoveryDelay = TimeSpan.FromSeconds(1)
+		};
+
+		var distributedCache = new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions()));
+
+		// SETUP CACHE A
+		var backplaneA = new MemoryBackplane(new MemoryBackplaneOptions() { ConnectionId = backplaneConnectionId });
+		var chaosBackplaneA = new ChaosBackplane(backplaneA, logger: CreateXUnitLogger<ChaosBackplane>());
+		var optionsA = CreateFusionCacheOptions();
+		optionsA.AutoRecoveryDelay = defaultOptions.AutoRecoveryDelay;
+		optionsA.SetInstanceId("CA");
+		using var cacheA = new FusionCache(optionsA, logger: logger);
+
+		cacheA.DefaultEntryOptions.Duration = TimeSpan.FromMinutes(10);
+		cacheA.DefaultEntryOptions.AllowBackgroundBackplaneOperations = false;
+
+		cacheA.SetupDistributedCache(distributedCache, TestsUtils.GetSerializer(serializerType));
+		cacheA.SetupBackplane(chaosBackplaneA);
+
+		// SETUP CACHE B
+		var backplaneB = new MemoryBackplane(new MemoryBackplaneOptions() { ConnectionId = backplaneConnectionId });
+		var chaosBackplaneB = new ChaosBackplane(backplaneB, logger: CreateXUnitLogger<ChaosBackplane>());
+		var optionsB = CreateFusionCacheOptions();
+		optionsB.AutoRecoveryDelay = defaultOptions.AutoRecoveryDelay;
+		optionsB.SetInstanceId("CB");
+		using var cacheB = new FusionCache(optionsB, logger: logger);
+
+		cacheB.DefaultEntryOptions.Duration = TimeSpan.FromMinutes(10);
+		cacheB.DefaultEntryOptions.AllowBackgroundBackplaneOperations = false;
+
+		cacheB.SetupDistributedCache(distributedCache, TestsUtils.GetSerializer(serializerType));
+		cacheB.SetupBackplane(chaosBackplaneB);
+
+		Thread.Sleep(InitialBackplaneDelay);
+
+		// SET ON CACHE A AND ON DISTRIBUTED CACHE + NOTIFY ON BACKPLANE
+		var vA0 = 10;
+		cacheA.Set<int>("foo", vA0, tags: ["my-tag"], token: TestContext.Current.CancellationToken);
+
+		// GET FROM DISTRIBUTED CACHE AND SET IT ON CACHE B
+		var vB0 = cacheB.GetOrDefault<int>("foo", token: TestContext.Current.CancellationToken);
+
+		// IN-SYNC
+		Assert.Equal(10, vA0);
+		Assert.Equal(10, vB0);
+
+		// DISABLE BACKPLANE
+		chaosBackplaneA.SetAlwaysThrow();
+		chaosBackplaneB.SetAlwaysThrow();
+
+		// REMOVE BY TAG ON CACHE A
+		cacheA.RemoveByTag("my-tag", token: TestContext.Current.CancellationToken);
+
+		// RE-ENABLE BACKPLANE
+		chaosBackplaneA.SetNeverThrow();
+		chaosBackplaneB.SetNeverThrow();
+
+		// ALLOW AUTO-RECOVERY TO KICK IN
+		Thread.Sleep(defaultOptions.AutoRecoveryDelay + AutoRecoverySafeAllowance);
+
+		cacheA.AutoRecovery.WaitQueueProcessing();
+		cacheB.AutoRecovery.WaitQueueProcessing();
+
+		var vB1 = cacheB.GetOrDefault<int>("foo", token: TestContext.Current.CancellationToken);
+		var vA1 = cacheA.GetOrDefault<int>("foo", token: TestContext.Current.CancellationToken);
+
+		Assert.Equal(0, vB1);
+		Assert.Equal(0, vA1);
+	}
 }
