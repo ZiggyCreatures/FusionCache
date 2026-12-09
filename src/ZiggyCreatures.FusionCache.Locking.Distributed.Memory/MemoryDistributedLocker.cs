@@ -9,6 +9,7 @@ namespace ZiggyCreatures.Caching.Fusion.Locking.Distributed.Memory;
 /// </summary>
 public sealed class MemoryDistributedLocker
 	: IFusionCacheDistributedLocker
+	, IDisposable
 {
 	private MemoryCache _lockCache;
 

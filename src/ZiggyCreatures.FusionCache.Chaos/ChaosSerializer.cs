@@ -41,14 +41,14 @@ public class ChaosSerializer
 	/// <inheritdoc/>
 	public async ValueTask<byte[]> SerializeAsync<T>(T? obj, CancellationToken token = default)
 	{
-		await MaybeChaosAsync().ConfigureAwait(false);
+		await MaybeChaosAsync(token).ConfigureAwait(false);
 		return await _innerSerializer.SerializeAsync<T>(obj, token).ConfigureAwait(false);
 	}
 
 	/// <inheritdoc/>
 	public async ValueTask<T?> DeserializeAsync<T>(byte[] data, CancellationToken token = default)
 	{
-		await MaybeChaosAsync().ConfigureAwait(false);
+		await MaybeChaosAsync(token).ConfigureAwait(false);
 		return await _innerSerializer.DeserializeAsync<T>(data, token).ConfigureAwait(false);
 	}
 }
