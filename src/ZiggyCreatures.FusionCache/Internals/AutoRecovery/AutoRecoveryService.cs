@@ -114,7 +114,14 @@ internal sealed class AutoRecoveryService
 
 			try
 			{
-				var earliestToExpire = _queue.Values.ToArray().OrderBy(x => x.ExpirationTicks).FirstOrDefault();
+				// SCAN THE ATOMIC Values SNAPSHOT FOR THE FIRST MINIMUM: SAME RESULT AS SORTING IT, WITHOUT THE EXTRA COPY AND THE SORT
+				AutoRecoveryItem? earliestToExpire = null;
+				foreach (var item in _queue.Values)
+				{
+					if (earliestToExpire is null || item.ExpirationTicks < earliestToExpire.ExpirationTicks)
+						earliestToExpire = item;
+				}
+
 				if (earliestToExpire is not null)
 				{
 					if (earliestToExpire.ExpirationTicks < expirationTicks)

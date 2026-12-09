@@ -56,7 +56,9 @@ public class FusionCacheCysharpMemoryPackSerializer
 	public byte[] Serialize<T>(T? obj)
 	{
 		var buffer = new ArrayPoolBufferWriter();
-		MemoryPackWriter<ArrayPoolBufferWriter> writer = new(ref buffer, MemoryPackWriterOptionalStatePool.Rent(_serializerOptions));
+		// DISPOSING THE STATE RESETS IT AND RETURNS IT TO THE POOL: WITHOUT IT EVERY CALL ALLOCATES A NEW ONE
+		using var state = MemoryPackWriterOptionalStatePool.Rent(_serializerOptions);
+		MemoryPackWriter<ArrayPoolBufferWriter> writer = new(ref buffer, state);
 		try
 		{
 			MemoryPackSerializer.Serialize(ref writer, obj);
