@@ -68,7 +68,7 @@ public partial class RedisBackplane
 
 	private void EnsureSubscriber()
 	{
-		if (_subscriber is null && _muxer is not null)
+		if (_subscriber is null && _muxer is not null && _muxer.IsConnected)
 			_subscriber = _muxer.GetSubscriber();
 	}
 
@@ -136,5 +136,34 @@ public partial class RedisBackplane
 		}
 
 		await tmp(message).ConfigureAwait(false);
+	}
+
+	private static bool IsPubSubConnection(ConnectionFailedEventArgs e, IConnectionMultiplexer? muxer)
+	{
+		var isResp3 = e.EndPoint is not null && muxer?.GetServer(e.EndPoint).Protocol >= RedisProtocol.Resp3;
+
+		if (isResp3)
+		{
+			// RESP3
+
+			// NOTE: WITH RESP3 THERE ARE CASES WHERE BOTH A SUBSCRIPTION
+			// AND AN INTERACTIVE CONNECTION ARE USED, AND OTHERS WHERE
+			// ONLY AN INTERACTIVE CONNECTION IS USED, SO WE CAN JUST CHECK
+			// FOR THE INTERACTIVE TYPE
+
+			if (e.ConnectionType == ConnectionType.Interactive)
+				return true;
+		}
+		else
+		{
+			// RESP2
+
+			// NOTE: WITH RESP2 WE CAN CHECK JUST A SUBSCRIPTION CONNECTION TYPE
+
+			if (e.ConnectionType == ConnectionType.Subscription)
+				return true;
+		}
+
+		return false;
 	}
 }

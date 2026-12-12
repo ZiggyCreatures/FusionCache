@@ -1,4 +1,5 @@
-﻿using StackExchange.Redis;
+﻿using System.Diagnostics;
+using StackExchange.Redis;
 
 namespace ZiggyCreatures.Caching.Fusion.Backplane.StackExchangeRedis;
 
@@ -35,7 +36,6 @@ public partial class RedisBackplane
 				{
 					tmp(new BackplaneConnectionInfo(false));
 				}
-
 			}
 		}
 		finally
@@ -43,8 +43,8 @@ public partial class RedisBackplane
 			_muxerLock.Release();
 		}
 
-		if (_muxer is null)
-			throw new NullReferenceException("A connection to Redis is not available");
+		if ((_muxer?.IsConnected ?? false) == false)
+			throw new FusionCacheBackplaneException("Redis is currently not connected.");
 
 		EnsureSubscriber();
 	}
@@ -131,9 +131,16 @@ public partial class RedisBackplane
 
 	private void OnReconnect(object? sender, ConnectionFailedEventArgs e)
 	{
-		Task.Run(async () =>
+		//_ = Task.Run(async () =>
+		//{
+		//	await OnReconnectAsync(sender, e).ConfigureAwait(false);
+		//});
+		if (IsPubSubConnection(e, _muxer))
 		{
-			await OnReconnectAsync(sender, e).ConfigureAwait(false);
-		});
+			Debug.WriteLine("RECONNECT (PUBSUB)");
+
+			EnsureSubscriber();
+			_connectHandler?.Invoke(new BackplaneConnectionInfo(true));
+		}
 	}
 }

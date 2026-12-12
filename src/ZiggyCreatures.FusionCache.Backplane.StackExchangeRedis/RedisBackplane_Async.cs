@@ -42,8 +42,8 @@ public partial class RedisBackplane
 			_muxerLock.Release();
 		}
 
-		if (_muxer is null)
-			throw new NullReferenceException("A connection to Redis is not available");
+		if ((_muxer?.IsConnected ?? false) == false)
+			throw new FusionCacheBackplaneException("Redis is currently not connected.");
 
 		EnsureSubscriber();
 	}
@@ -130,11 +130,6 @@ public partial class RedisBackplane
 
 	private async ValueTask OnReconnectAsync(object? sender, ConnectionFailedEventArgs e)
 	{
-		if (e.ConnectionType == ConnectionType.Subscription)
-		{
-			EnsureSubscriber();
-
-			_connectHandler?.Invoke(new BackplaneConnectionInfo(true));
-		}
+		OnReconnect(sender, e);
 	}
 }
