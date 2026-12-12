@@ -31,7 +31,7 @@ internal static class SimulatorOptions
 	public static bool EnableRandomUpdates = false;
 
 	// DURATION
-	public static readonly TimeSpan CacheDuration = TimeSpan.FromSeconds(10);
+	public static readonly TimeSpan CacheDuration = TimeSpan.FromSeconds(60);
 	//public static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(5);
 
 	// LOGGING
@@ -39,7 +39,7 @@ internal static class SimulatorOptions
 	public static readonly bool EnableSimulatorLogging = false;
 	public static readonly bool EnableLoggingExceptions = false;
 
-	private static readonly string RedisConnection = "localhost:6379,ssl=False,abortConnect=false,defaultDatabase={0},connectTimeout=1000,syncTimeout=1000";
+	private static readonly string RedisConnection = "localhost:6379,protocol=resp2,ssl=False,abortConnect=false,defaultDatabase={0},connectTimeout=1000,syncTimeout=1000";
 
 	// DISTRIBUTED CACHE
 	public static readonly DistributedCacheType DistributedCacheType = DistributedCacheType.Memory;
@@ -818,7 +818,7 @@ internal class Program
 		var shouldExit = false;
 		do
 		{
-			var tmp = Console.ReadKey();
+			var tmp = Console.ReadKey(true);
 			switch (tmp.KeyChar)
 			{
 				case '0':
