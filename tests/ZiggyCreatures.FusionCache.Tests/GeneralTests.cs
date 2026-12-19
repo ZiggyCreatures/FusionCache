@@ -7,7 +7,7 @@ using Newtonsoft.Json;
 using Xunit;
 using ZiggyCreatures.Caching.Fusion;
 using ZiggyCreatures.Caching.Fusion.Backplane.Memory;
-using ZiggyCreatures.Caching.Fusion.Locking;
+using ZiggyCreatures.Caching.Fusion.Internals;
 using ZiggyCreatures.Caching.Fusion.Serialization.SystemTextJson;
 
 namespace FusionCacheTests;
@@ -343,7 +343,7 @@ public partial class GeneralTests
 	[Fact]
 	public void AvoidsDisposeNonOwnedMemoryLocker()
 	{
-		var locker = new StandardMemoryLocker();
+		var locker = FusionCacheInternalUtils.CreateDefaultMemoryLocker();
 		var cache = new FusionCache(new FusionCacheOptions(), memoryLocker: locker);
 		cache.Dispose();
 

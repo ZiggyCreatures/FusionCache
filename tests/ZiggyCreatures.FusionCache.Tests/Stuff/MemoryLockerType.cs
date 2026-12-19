@@ -3,9 +3,8 @@
 public enum MemoryLockerType
 {
 	// 1ST PARTY
-	Standard = 0,
-	//Probabilistic = 1,
-	//Experimental = 2
+	RefCounted = 0,
+	InnerCache = 1,
 
 	// 3RD PARTY
 	AsyncKeyed = 10,

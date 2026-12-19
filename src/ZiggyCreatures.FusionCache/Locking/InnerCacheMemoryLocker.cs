@@ -5,9 +5,9 @@ using Microsoft.Extensions.Logging;
 namespace ZiggyCreatures.Caching.Fusion.Locking;
 
 /// <summary>
-/// A standard implementation of <see cref="IFusionCacheMemoryLocker"/>.
+/// An implementation of <see cref="IFusionCacheMemoryLocker"/> that uses semaphores and an internal cache.
 /// </summary>
-internal sealed class StandardMemoryLocker
+internal sealed class InnerCacheMemoryLocker
 	: IFusionCacheMemoryLocker
 {
 	private MemoryCache _lockCache;
@@ -17,10 +17,10 @@ internal sealed class StandardMemoryLocker
 	private TimeSpan _slidingExpiration = TimeSpan.FromMinutes(5);
 
 	/// <summary>
-	/// Initializes a new instance of the <see cref="StandardMemoryLocker"/> class.
+	/// Initializes a new instance of the <see cref="InnerCacheMemoryLocker"/> class.
 	/// </summary>
 	/// <param name="size">The size of the pool used internally for the 1st level locking strategy.</param>
-	public StandardMemoryLocker(int size = 210)
+	public InnerCacheMemoryLocker(int size = 210)
 	{
 		_lockCache = new MemoryCache(new MemoryCacheOptions());
 
@@ -139,7 +139,7 @@ internal sealed class StandardMemoryLocker
 	private void CheckDisposed()
 	{
 		if (_disposedValue)
-			throw new ObjectDisposedException(nameof(StandardMemoryLocker));
+			throw new ObjectDisposedException(nameof(InnerCacheMemoryLocker));
 	}
 
 	// IDISPOSABLE

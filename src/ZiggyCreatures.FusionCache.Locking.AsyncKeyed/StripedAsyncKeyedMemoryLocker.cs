@@ -24,11 +24,13 @@ public sealed class StripedAsyncKeyedMemoryLocker
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	public ValueTask<object?> AcquireLockAsync(string cacheName, string cacheInstanceId, string operationId, string key, TimeSpan timeout, ILogger? logger, CancellationToken token)
 	{
+		CheckDisposed();
+
 		var acquireTask = _locker.LockOrNullAsync(key, timeout, token);
 
-		return acquireTask.IsCompletedSuccessfully ?
-			new ValueTask<object?>(acquireTask.Result) :
-			AwaitAcquireLockAsync(acquireTask);
+		return acquireTask.IsCompletedSuccessfully
+			? new ValueTask<object?>(acquireTask.Result)
+			: AwaitAcquireLockAsync(acquireTask);
 	}
 
 	private static async ValueTask<object?> AwaitAcquireLockAsync(ValueTask<StripedAsyncKeyedLockReleaser?> acquireTask)
@@ -40,12 +42,16 @@ public sealed class StripedAsyncKeyedMemoryLocker
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	public object? AcquireLock(string cacheName, string cacheInstanceId, string operationId, string key, TimeSpan timeout, ILogger? logger, CancellationToken token)
 	{
+		CheckDisposed();
+
 		return _locker.LockOrNull(key, timeout, token);
 	}
 
 	/// <inheritdoc/>
 	public void ReleaseLock(string cacheName, string cacheInstanceId, string operationId, string key, object? lockObj, ILogger? logger)
 	{
+		CheckDisposed();
+
 		if (lockObj is null)
 			return;
 
@@ -58,6 +64,12 @@ public sealed class StripedAsyncKeyedMemoryLocker
 			if (logger?.IsEnabled(LogLevel.Warning) ?? false)
 				logger.Log(LogLevel.Warning, exc, "FUSION [N={CacheName} I={CacheInstanceId}] (O={CacheOperationId} K={CacheKey}): an error occurred while trying to release an AsyncKeyedLock result in the memory locker", cacheName, cacheInstanceId, operationId, key);
 		}
+	}
+
+	private void CheckDisposed()
+	{
+		if (_disposedValue)
+			throw new ObjectDisposedException(nameof(StripedAsyncKeyedMemoryLocker));
 	}
 
 	// IDISPOSABLE
