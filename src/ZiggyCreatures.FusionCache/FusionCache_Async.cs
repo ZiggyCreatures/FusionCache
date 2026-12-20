@@ -25,70 +25,59 @@ public partial class FusionCache
 
 	private async ValueTask MaybeExecuteEagerRefreshWithAsyncFactoryAsync<TValue>(string operationId, string key, string originalKey, string[]? tags, Func<FusionCacheFactoryExecutionContext<TValue>, CancellationToken, Task<TValue>> factory, FusionCacheEntryOptions options, IFusionCacheMemoryEntry memoryEntry, object? memoryLockObj, ActivityContext parentContext, CancellationToken token)
 	{
-		// TRY WITH DISTRIBUTED CACHE (IF ANY)
-		FusionCacheDistributedEntry<TValue>? distributedEntry = null;
-		bool distributedEntryIsValid = false;
-
-		var dca = DistributedCacheAccessor;
-		var useDistributedCache =
-			dca.ShouldRead(options)
-			&& dca.CanBeUsed(operationId, key)
-			&& (memoryEntry is not null && dca.ShouldReadWhenStale(options) == false) == false;
-
-		if (useDistributedCache)
-		{
-			token.ThrowIfCancellationRequested();
-
-			(distributedEntry, distributedEntryIsValid) = await _dca!.TryGetEntryAsync<TValue>(operationId, key, options, memoryEntry is not null, null, token).ConfigureAwait(false);
-
-			// TAGGING (DISTRIBUTED)
-			if (distributedEntry is not null)
-			{
-				(distributedEntry, distributedEntryIsValid) = await CheckEntrySecondaryExpirationAsync(operationId, key, distributedEntry, false, token).ConfigureAwait(false);
-			}
-		}
-
-		// MAKE SURE DISTRIBUTED ENTRY IS NEWER THAN MEMORY ENTRY (IF ANY)
-		// NOTE: THIS MAY HAPPEN IF THERE IS AN EXPIRE OPERATION IN-FLIGHT, NOT
-		// YET REFLECTED IN THE DISTRIBUTED CACHE
-		if (memoryEntry is not null && distributedEntry is not null && distributedEntryIsValid)
-		{
-			if (distributedEntry.Timestamp <= memoryEntry.Timestamp && distributedEntry.LogicalExpirationTimestamp <= memoryEntry.LogicalExpirationTimestamp)
-			{
-				if (_logger?.IsEnabled(LogLevel.Trace) ?? false)
-					_logger.Log(LogLevel.Trace, "FUSION [N={CacheName} I={CacheInstanceId}] (O={CacheOperationId} K={CacheKey}): memory entry more fresh than distributed entry, do not update memory entry", CacheName, InstanceId, operationId, key);
-
-				// PRETEND DISTRIBUTED ENTRY IS NOT THERE
-				distributedEntry = null;
-				distributedEntryIsValid = false;
-			}
-		}
-
-		if (distributedEntryIsValid)
-		{
-			var entry = FusionCacheMemoryEntry<TValue>.CreateFromOtherEntry(distributedEntry!, options);
-
-			if (_mca.ShouldWrite(options))
-			{
-				_mca.SetEntry<TValue>(operationId, key, entry, options);
-			}
-
-			// MEMORY LOCK
-			if (memoryLockObj is not null)
-				memoryLockObj = ReleaseMemoryLock(operationId, key, memoryLockObj);
-
-			return;
-		}
-
-		// TRY TO GET THE DISTRIBUTED LOCK WITHOUT WAITING, SO THAT ONLY THE FIRST NODE WILL ACTUALLY REFRESH THE ENTRY
+		Activity? activity = null;
 		object? distributedLockObj = null;
-		if (HasDistributedLocker && options.SkipDistributedLocker == false)
+		FusionCacheFactoryExecutionContext<TValue>? ctx = null;
+		Task<TValue>? factoryTask = null;
+		try
 		{
-			distributedLockObj = await AcquireDistributedLockAsync(operationId, key, TimeSpan.Zero, options, token).ConfigureAwait(false);
-			if (distributedLockObj is null)
+			// TRY WITH DISTRIBUTED CACHE (IF ANY)
+			FusionCacheDistributedEntry<TValue>? distributedEntry = null;
+			bool distributedEntryIsValid = false;
+
+			var dca = DistributedCacheAccessor;
+			var useDistributedCache =
+				dca.ShouldRead(options)
+				&& dca.CanBeUsed(operationId, key)
+				&& (memoryEntry is not null && dca.ShouldReadWhenStale(options) == false) == false;
+
+			if (useDistributedCache)
 			{
-				if (_logger?.IsEnabled(LogLevel.Trace) ?? false)
-					_logger.Log(LogLevel.Trace, "FUSION [N={CacheName} I={CacheInstanceId}] (O={CacheOperationId} K={CacheKey}): eager refresh already occurring on another instance/node", CacheName, InstanceId, operationId, key);
+				token.ThrowIfCancellationRequested();
+
+				(distributedEntry, distributedEntryIsValid) = await _dca!.TryGetEntryAsync<TValue>(operationId, key, options, memoryEntry is not null, null, token).ConfigureAwait(false);
+
+				// TAGGING (DISTRIBUTED)
+				if (distributedEntry is not null)
+				{
+					(distributedEntry, distributedEntryIsValid) = await CheckEntrySecondaryExpirationAsync(operationId, key, distributedEntry, false, token).ConfigureAwait(false);
+				}
+			}
+
+			// MAKE SURE DISTRIBUTED ENTRY IS NEWER THAN MEMORY ENTRY (IF ANY)
+			// NOTE: THIS MAY HAPPEN IF THERE IS AN EXPIRE OPERATION IN-FLIGHT, NOT
+			// YET REFLECTED IN THE DISTRIBUTED CACHE
+			if (memoryEntry is not null && distributedEntry is not null && distributedEntryIsValid)
+			{
+				if (distributedEntry.Timestamp <= memoryEntry.Timestamp && distributedEntry.LogicalExpirationTimestamp <= memoryEntry.LogicalExpirationTimestamp)
+				{
+					if (_logger?.IsEnabled(LogLevel.Trace) ?? false)
+						_logger.Log(LogLevel.Trace, "FUSION [N={CacheName} I={CacheInstanceId}] (O={CacheOperationId} K={CacheKey}): memory entry more fresh than distributed entry, do not update memory entry", CacheName, InstanceId, operationId, key);
+
+					// PRETEND DISTRIBUTED ENTRY IS NOT THERE
+					distributedEntry = null;
+					distributedEntryIsValid = false;
+				}
+			}
+
+			if (distributedEntryIsValid)
+			{
+				var entry = FusionCacheMemoryEntry<TValue>.CreateFromOtherEntry(distributedEntry!, options);
+
+				if (_mca.ShouldWrite(options))
+				{
+					_mca.SetEntry<TValue>(operationId, key, entry, options);
+				}
 
 				// MEMORY LOCK
 				if (memoryLockObj is not null)
@@ -96,25 +85,38 @@ public partial class FusionCache
 
 				return;
 			}
-		}
 
-		// OK, WE CAN PROCEED WITH EAGER REFRESH
+			// TRY TO GET THE DISTRIBUTED LOCK WITHOUT WAITING, SO THAT ONLY THE FIRST NODE WILL ACTUALLY REFRESH THE ENTRY
+			if (HasDistributedLocker && options.SkipDistributedLocker == false)
+			{
+				distributedLockObj = await AcquireDistributedLockAsync(operationId, key, TimeSpan.Zero, options, token).ConfigureAwait(false);
+				if (distributedLockObj is null)
+				{
+					if (_logger?.IsEnabled(LogLevel.Trace) ?? false)
+						_logger.Log(LogLevel.Trace, "FUSION [N={CacheName} I={CacheInstanceId}] (O={CacheOperationId} K={CacheKey}): eager refresh already occurring on another instance/node", CacheName, InstanceId, operationId, key);
 
-		if (_logger?.IsEnabled(LogLevel.Trace) ?? false)
-			_logger.Log(LogLevel.Trace, "FUSION [N={CacheName} I={CacheInstanceId}] (O={CacheOperationId} K={CacheKey}): eagerly refreshing", CacheName, InstanceId, operationId, key);
+					// MEMORY LOCK
+					if (memoryLockObj is not null)
+						memoryLockObj = ReleaseMemoryLock(operationId, key, memoryLockObj);
 
-		// EVENT
-		_events.OnEagerRefresh(operationId, key);
+					return;
+				}
+			}
 
-		// ACTIVITY
-		var activity = Activities.Source.StartActivityWithCommonTags(Activities.Names.ExecuteFactory, CacheName, InstanceId, key, operationId, parentContext: parentContext);
-		activity?.SetTag(Tags.Names.FactoryEagerRefresh, true);
+			// OK, WE CAN PROCEED WITH EAGER REFRESH
 
-		var ctx = FusionCacheFactoryExecutionContext<TValue>.CreateFromEntries(key, originalKey, options, null, memoryEntry, tags);
+			if (_logger?.IsEnabled(LogLevel.Trace) ?? false)
+				_logger.Log(LogLevel.Trace, "FUSION [N={CacheName} I={CacheInstanceId}] (O={CacheOperationId} K={CacheKey}): eagerly refreshing", CacheName, InstanceId, operationId, key);
 
-		Task<TValue>? factoryTask;
-		try
-		{
+			// EVENT
+			_events.OnEagerRefresh(operationId, key);
+
+			// ACTIVITY
+			activity = Activities.Source.StartActivityWithCommonTags(Activities.Names.ExecuteFactory, CacheName, InstanceId, key, operationId, parentContext: parentContext);
+			activity?.SetTag(Tags.Names.FactoryEagerRefresh, true);
+
+			ctx = FusionCacheFactoryExecutionContext<TValue>.CreateFromEntries(key, originalKey, options, null, memoryEntry, tags);
+
 			factoryTask = factory(ctx, CancellationToken.None);
 		}
 		catch (Exception exc)
@@ -123,7 +125,7 @@ public partial class FusionCache
 				_logger.Log(_options.FactoryErrorsLogLevel, exc, "FUSION [N={CacheName} I={CacheInstanceId}] (O={CacheOperationId} K={CacheKey}): a background factory thrown an exception", CacheName, InstanceId, operationId, key);
 
 			// ACTIVITY
-			activity?.SetStatus(ActivityStatusCode.Error, exc.Message ?? ctx.ErrorMessage ?? "An error occurred while running the factory");
+			activity?.SetStatus(ActivityStatusCode.Error, exc.Message ?? ctx?.ErrorMessage ?? "An error occurred while running the factory");
 			activity?.AddException(exc);
 			activity?.Dispose();
 

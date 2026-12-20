@@ -184,7 +184,7 @@ public sealed partial class FusionCache
 		}
 		else
 		{
-			_memoryLocker = new StandardMemoryLocker();
+			_memoryLocker = FusionCacheInternalUtils.CreateDefaultMemoryLocker();
 			_memoryLockerIsOwned = true;
 		}
 

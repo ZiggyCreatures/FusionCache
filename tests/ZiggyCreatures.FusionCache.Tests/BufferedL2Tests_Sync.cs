@@ -1,4 +1,4 @@
-using FusionCacheTests.Stuff;
+﻿using FusionCacheTests.Stuff;
 using Xunit;
 using ZiggyCreatures.Caching.Fusion;
 using ZiggyCreatures.Caching.Fusion.Chaos;
@@ -47,10 +47,10 @@ public partial class BufferedL2Tests
 		var distributedCache = new BufferCallTrackingDistributedCache(innerCache);
 
 		using var cache1 = new FusionCache(CreateFusionCacheOptions());
-		cache1.SetupDistributedCache(distributedCache, new ClassicOnlySerializer(TestsUtils.GetSerializer(serializerType)));
+		cache1.SetupDistributedCache(distributedCache, new NonBufferSerializer(TestsUtils.GetSerializer(serializerType)));
 
 		using var cache2 = new FusionCache(CreateFusionCacheOptions());
-		cache2.SetupDistributedCache(distributedCache, new ClassicOnlySerializer(TestsUtils.GetSerializer(serializerType)));
+		cache2.SetupDistributedCache(distributedCache, new NonBufferSerializer(TestsUtils.GetSerializer(serializerType)));
 
 		var key = CreateRandomCacheKey("classic-serializer");
 		var value = ComplexType.CreateSample();
@@ -105,7 +105,7 @@ public partial class BufferedL2Tests
 		bufferedCache.SetupDistributedCache(bufferedDistributedCache, TestsUtils.GetSerializer(serializerType));
 
 		using var classicCache = new FusionCache(CreateFusionCacheOptions());
-		classicCache.SetupDistributedCache(classicDistributedCache, new ClassicOnlySerializer(TestsUtils.GetSerializer(serializerType)));
+		classicCache.SetupDistributedCache(classicDistributedCache, new NonBufferSerializer(TestsUtils.GetSerializer(serializerType)));
 
 		var value = ComplexType.CreateSample();
 
@@ -242,7 +242,9 @@ public partial class BufferedL2Tests
 
 		// ...BUT IT MUST BE ONCE THE OPERATION COMPLETES
 		distributedCache.OpenGate();
+#pragma warning disable xUnit1031 // Do not use blocking task operations in test method
 		Assert.True(distributedCache.ReadCompleted.Wait(PoolWaitTimeout, TestContext.Current.CancellationToken));
+#pragma warning restore xUnit1031 // Do not use blocking task operations in test method
 		Assert.True(pool.WaitForNoOutstanding(PoolWaitTimeout));
 		Assert.Equal(0, pool.InvalidReturns);
 	}

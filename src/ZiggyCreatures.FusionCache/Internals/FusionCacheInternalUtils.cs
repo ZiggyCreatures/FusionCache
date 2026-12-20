@@ -9,6 +9,7 @@ using ZiggyCreatures.Caching.Fusion.Internals.Backplane;
 using ZiggyCreatures.Caching.Fusion.Internals.Diagnostics;
 using ZiggyCreatures.Caching.Fusion.Internals.Distributed;
 using ZiggyCreatures.Caching.Fusion.Internals.Memory;
+using ZiggyCreatures.Caching.Fusion.Locking;
 
 namespace ZiggyCreatures.Caching.Fusion.Internals;
 
@@ -655,5 +656,10 @@ internal static class FusionCacheInternalUtils
 		// don't trust interfaces and non-sealed types; we might have any concrete
 		// type that has different behaviour
 		return false;
+	}
+
+	public static IFusionCacheMemoryLocker CreateDefaultMemoryLocker()
+	{
+		return new RefCountedMemoryLocker();
 	}
 }

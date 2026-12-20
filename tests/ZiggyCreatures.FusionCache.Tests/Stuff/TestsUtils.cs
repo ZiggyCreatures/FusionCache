@@ -52,16 +52,16 @@ public static class TestsUtils
 	{
 		switch (memoryLockerType)
 		{
-			case MemoryLockerType.Standard:
-				return new StandardMemoryLocker();
+			case MemoryLockerType.RefCounted:
+				return new RefCountedMemoryLocker();
+			case MemoryLockerType.InnerCache:
+				return new InnerCacheMemoryLocker();
 			case MemoryLockerType.AsyncKeyed:
 				return new AsyncKeyedMemoryLocker();
 			case MemoryLockerType.StripedAsyncKeyed:
 				return new StripedAsyncKeyedMemoryLocker();
 			//case MemoryLockerType.Probabilistic:
 			//	return new ProbabilisticMemoryLocker();
-			//case MemoryLockerType.Experimental:
-			//	return new ExperimentalMemoryLocker();
 			default:
 				throw new ArgumentException("Invalid memory locker type specified", nameof(memoryLockerType));
 		}
@@ -191,6 +191,6 @@ public static class TestsUtils
 
 	public static async ValueTask<TValue> GetOrDefaultAsync<TValue>(this HybridCache cache, string key, CancellationToken ct = default)
 	{
-		return await cache.GetOrCreateAsync<TValue>(key, null!, new HybridCacheEntryOptions { Flags = HybridCacheEntryFlags.DisableLocalCacheWrite | HybridCacheEntryFlags.DisableDistributedCacheWrite | HybridCacheEntryFlags.DisableUnderlyingData }, cancellationToken: ct);
+		return await cache.GetOrCreateAsync<TValue>(key, (Func<CancellationToken, ValueTask<TValue>>)null!, new HybridCacheEntryOptions { Flags = HybridCacheEntryFlags.DisableLocalCacheWrite | HybridCacheEntryFlags.DisableDistributedCacheWrite | HybridCacheEntryFlags.DisableUnderlyingData }, cancellationToken: ct);
 	}
 }

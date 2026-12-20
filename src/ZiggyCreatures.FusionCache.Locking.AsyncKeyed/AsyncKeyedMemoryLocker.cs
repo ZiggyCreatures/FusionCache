@@ -26,6 +26,8 @@ public sealed class AsyncKeyedMemoryLocker
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	public ValueTask<object?> AcquireLockAsync(string cacheName, string cacheInstanceId, string operationId, string key, TimeSpan timeout, ILogger? logger, CancellationToken token)
 	{
+		CheckDisposed();
+
 		var acquireTask = _locker.LockOrNullAsync(key, timeout, token);
 
 		return acquireTask.IsCompletedSuccessfully ?
@@ -42,12 +44,16 @@ public sealed class AsyncKeyedMemoryLocker
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	public object? AcquireLock(string cacheName, string cacheInstanceId, string operationId, string key, TimeSpan timeout, ILogger? logger, CancellationToken token)
 	{
+		CheckDisposed();
+
 		return _locker.LockOrNull(key, timeout, token);
 	}
 
 	/// <inheritdoc/>
 	public void ReleaseLock(string cacheName, string cacheInstanceId, string operationId, string key, object? lockObj, ILogger? logger)
 	{
+		CheckDisposed();
+
 		if (lockObj is null)
 			return;
 
@@ -62,19 +68,25 @@ public sealed class AsyncKeyedMemoryLocker
 		}
 	}
 
+	private void CheckDisposed()
+	{
+		if (_disposedValue)
+			throw new ObjectDisposedException(nameof(StripedAsyncKeyedMemoryLocker));
+	}
+
 	// IDISPOSABLE
-	private bool disposedValue;
+	private bool _disposedValue;
 
 	/// <inheritdoc/>
 	public void Dispose()
 	{
-		if (disposedValue)
+		if (_disposedValue)
 		{
 			return;
 		}
 
 		_locker?.Dispose();
 
-		disposedValue = true;
+		_disposedValue = true;
 	}
 }
