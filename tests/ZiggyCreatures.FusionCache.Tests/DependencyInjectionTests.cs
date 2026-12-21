@@ -13,6 +13,7 @@ using ZiggyCreatures.Caching.Fusion.Backplane;
 using ZiggyCreatures.Caching.Fusion.Backplane.Memory;
 using ZiggyCreatures.Caching.Fusion.Backplane.StackExchangeRedis;
 using ZiggyCreatures.Caching.Fusion.Chaos;
+using ZiggyCreatures.Caching.Fusion.Internals;
 using ZiggyCreatures.Caching.Fusion.Internals.Backplane;
 using ZiggyCreatures.Caching.Fusion.Internals.Distributed;
 using ZiggyCreatures.Caching.Fusion.Internals.DistributedLocker;
@@ -304,12 +305,7 @@ public class DependencyInjectionTests
 
 		var cache = serviceProvider.GetRequiredService<IFusionCache>();
 
-		static IFusionCacheMemoryLocker GetMemoryLocker(IFusionCache cache)
-		{
-			return (IFusionCacheMemoryLocker)(typeof(FusionCache).GetField("_memoryLocker", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(cache)!);
-		}
-
-		var memoryLocker = GetMemoryLocker(cache);
+		var memoryLocker = TestsUtils.GetMemoryLocker(cache);
 
 		Assert.NotNull(cache);
 		Assert.IsType<SimpleMemoryLocker>(memoryLocker);
@@ -353,20 +349,17 @@ public class DependencyInjectionTests
 
 		var cache = serviceProvider.GetRequiredService<IFusionCache>();
 
-		static IFusionCacheMemoryLocker GetMemoryLocker(IFusionCache cache)
-		{
-			return (IFusionCacheMemoryLocker)(typeof(FusionCache).GetField("_memoryLocker", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(cache)!);
-		}
-
-		var memoryLocker = GetMemoryLocker(cache);
+		var memoryLocker = TestsUtils.GetMemoryLocker(cache);
 
 		Assert.NotNull(cache);
 		Assert.IsType<SimpleMemoryLocker>(memoryLocker);
 	}
 
 	[Fact]
-	public void UsesStandardMemoryLockerByDefault()
+	public void UsesDefaultMemoryLockerByDefault()
 	{
+		var defaultMemoryLocker = FusionCacheInternalUtils.CreateDefaultMemoryLocker();
+
 		var logger = CreateXUnitLogger<FusionCache>();
 
 		var services = new ServiceCollection();
@@ -379,15 +372,10 @@ public class DependencyInjectionTests
 
 		var cache = serviceProvider.GetRequiredService<IFusionCache>();
 
-		static IFusionCacheMemoryLocker GetMemoryLocker(IFusionCache cache)
-		{
-			return (IFusionCacheMemoryLocker)(typeof(FusionCache).GetField("_memoryLocker", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(cache)!);
-		}
-
-		var memoryLocker = GetMemoryLocker(cache);
+		var memoryLocker = TestsUtils.GetMemoryLocker(cache);
 
 		Assert.NotNull(cache);
-		Assert.IsType<StandardMemoryLocker>(memoryLocker);
+		Assert.IsType(defaultMemoryLocker.GetType(), memoryLocker);
 	}
 
 	[Fact]
@@ -1460,7 +1448,7 @@ public class DependencyInjectionTests
 		services.AddSingleton<ILogger<FusionCache>>(logger);
 
 		// NOTE: THIS SHOULD BE TRANSIENT, NOT SINGLETON: I'M DOING THIS ONLY FOR TESTING PURPOSES
-		var registeredMemoryLocker = new ChaosMemoryLocker(new StandardMemoryLocker());
+		var registeredMemoryLocker = new ChaosMemoryLocker(FusionCacheInternalUtils.CreateDefaultMemoryLocker());
 		services.AddKeyedSingleton<IFusionCacheMemoryLocker>("FooMemoryLocker", registeredMemoryLocker);
 
 		services.AddFusionCache()
@@ -1579,7 +1567,7 @@ public class DependencyInjectionTests
 		services.AddKeyedSingleton<IDistributedCache>("FooDistributedCache", registeredDistributedCache);
 
 		// NOTE: THIS SHOULD BE TRANSIENT, NOT SINGLETON: I'M DOING THIS ONLY FOR TESTING PURPOSES
-		var registeredMemoryLocker = new ChaosMemoryLocker(new StandardMemoryLocker());
+		var registeredMemoryLocker = new ChaosMemoryLocker(FusionCacheInternalUtils.CreateDefaultMemoryLocker());
 		services.AddKeyedSingleton<IFusionCacheMemoryLocker>("FooMemoryLocker", registeredMemoryLocker);
 
 		// NOTE: THIS SHOULD BE TRANSIENT, NOT SINGLETON: I'M DOING THIS ONLY FOR TESTING PURPOSES

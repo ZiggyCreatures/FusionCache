@@ -597,7 +597,7 @@ public static partial class FusionCacheBuilderExtMethods
 	#region MEMORY LOCKER
 
 	/// <summary>
-	/// The standard implementation of an <see cref="IFusionCacheMemoryLocker"/> will be used (this is the default behaviour).
+	/// The default implementation of an <see cref="IFusionCacheMemoryLocker"/> will be used (this is the default behaviour).
 	/// <br/><br/>
 	/// <strong>DOCS:</strong> <see href="https://github.com/ZiggyCreatures/FusionCache/blob/main/docs/CacheStampede.md"/>
 	/// <br/><br/>

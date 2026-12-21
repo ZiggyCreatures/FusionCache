@@ -1,6 +1,6 @@
 ﻿using FusionCacheTests.Stuff;
 using Xunit;
-using ZiggyCreatures.Caching.Fusion.Locking.AsyncKeyed;
+using ZiggyCreatures.Caching.Fusion.Locking;
 
 namespace FusionCacheTests;
 
@@ -12,10 +12,11 @@ public class MemoryLockerTests
 	{
 	}
 
-	[Fact]
-	public void StripedAsyncKeyedMemoryLockerDisposesUnderlyingLocker()
+	[Theory]
+	[ClassData(typeof(MemoryLockerTypesClassData))]
+	public void MemoryLockerDisposesCorrectly(MemoryLockerType memoryLockerType)
 	{
-		var locker = new StripedAsyncKeyedMemoryLocker(numberOfStripes: 16);
+		var locker = TestsUtils.GetMemoryLocker(memoryLockerType);
 
 		var lockObj = locker.AcquireLock("cache", "instance", "op", "key", TimeSpan.FromSeconds(1), null, TestContext.Current.CancellationToken);
 		Assert.NotNull(lockObj);
@@ -29,5 +30,36 @@ public class MemoryLockerTests
 		{
 			locker.AcquireLock("cache", "instance", "op", "key", TimeSpan.FromSeconds(1), null, TestContext.Current.CancellationToken);
 		});
+	}
+
+	[Fact]
+	public void RefCountedLockerGoesBackToEmpty()
+	{
+		var keysCount = 100;
+		using var locker = new RefCountedMemoryLocker(10);
+
+		List<object?> lockObjects = new List<object?>();
+
+		for (var i = 0; i < keysCount; i++)
+		{
+			var lockObj = locker.AcquireLock("cache", "instance", "op", $"key-{i}", TimeSpan.FromSeconds(1), null, TestContext.Current.CancellationToken);
+			Assert.NotNull(lockObj);
+			lockObjects.Add(lockObj);
+		}
+
+		for (var i = 0; i < keysCount; i++)
+		{
+			var lockObj = locker.AcquireLock("cache", "instance", "op", $"key-{i}", TimeSpan.Zero, null, TestContext.Current.CancellationToken);
+			Assert.Null(lockObj);
+		}
+
+		Assert.Equal(keysCount, locker.Count);
+
+		for (var i = 0; i < keysCount; i++)
+		{
+			locker.ReleaseLock("cache", "instance", "op", $"key-{i}", lockObjects[i], null);
+		}
+
+		Assert.Equal(0, locker.Count);
 	}
 }
