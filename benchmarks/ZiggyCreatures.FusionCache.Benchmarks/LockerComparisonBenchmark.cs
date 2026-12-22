@@ -34,16 +34,14 @@ public class LockerComparisonBenchmark
 		(10_000, 100)
 	];
 
-	[Params(0, 1, 5)] public int GuidReversals { get; set; }
+	[Params(0, 1, 5)]
+	public int GuidReversals { get; set; }
 
-	private StandardMemoryLocker _StandardMemoryLocker = null!;
-	private ParallelQuery<Task> _StandardMemoryLockerTasks = null!;
+	private InnerCacheMemoryLocker _InnerCacheMemoryLocker = null!;
+	private ParallelQuery<Task> _InnerCacheMemoryLockerTasks = null!;
 
-	private ProbabilisticMemoryLocker _ProbabilisticMemoryLocker = null!;
-	private ParallelQuery<Task> _ProbabilisticMemoryLockerTasks = null!;
-
-	private ExperimentalMemoryLocker _ExperimentalMemoryLocker = null!;
-	private ParallelQuery<Task> _ExperimentalMemoryLockerTasks = null!;
+	private RefCountedMemoryLocker _RefCountedMemoryLocker = null!;
+	private ParallelQuery<Task> _RefCountedMemoryLockerTasks = null!;
 
 	private AsyncKeyedMemoryLocker _AsyncKeyedMemoryLocker = null!;
 	private ParallelQuery<Task> _AsyncKeyedMemoryLockerTasks = null!;
@@ -52,16 +50,15 @@ public class LockerComparisonBenchmark
 	private ParallelQuery<Task> _StripedAsyncKeyedMemoryLockerTasks = null!;
 
 	private const int StandardPoolSize = 210;
-	private const int ProbabilisticPoolSize = 8440;
+	private const int StripedPoolSize = 8440;
 
 	[GlobalSetup]
 	public void Setup()
 	{
-		_StandardMemoryLocker = new StandardMemoryLocker(StandardPoolSize);
-		_ProbabilisticMemoryLocker = new ProbabilisticMemoryLocker(ProbabilisticPoolSize);
-		_ExperimentalMemoryLocker = new ExperimentalMemoryLocker();
+		_InnerCacheMemoryLocker = new InnerCacheMemoryLocker(StandardPoolSize);
+		_RefCountedMemoryLocker = new RefCountedMemoryLocker();
 		_AsyncKeyedMemoryLocker = new AsyncKeyedMemoryLocker(new AsyncKeyedLock.AsyncKeyedLockOptions(poolSize: StandardPoolSize, poolInitialFill: StandardPoolSize));
-		_StripedAsyncKeyedMemoryLocker = new StripedAsyncKeyedMemoryLocker(ProbabilisticPoolSize);
+		_StripedAsyncKeyedMemoryLocker = new StripedAsyncKeyedMemoryLocker(StripedPoolSize);
 	}
 
 	[IterationSetup]
@@ -70,34 +67,24 @@ public class LockerComparisonBenchmark
 		List<int> _shuffledIntegerList = [.. Enumerable.Range(0, Setting.Contention * Setting.NumberOfLocks)];
 		Shuffle(_shuffledIntegerList);
 
-		_StandardMemoryLockerTasks = _shuffledIntegerList
+		_InnerCacheMemoryLockerTasks = _shuffledIntegerList
 			.Select(async i =>
 			{
 				var key = (i % Setting.NumberOfLocks).ToString();
 
-				var mylock = await _StandardMemoryLocker.AcquireLockAsync(null!, null!, null!, key, TimeSpan.FromSeconds(5), null, default).ConfigureAwait(false);
+				var mylock = await _InnerCacheMemoryLocker.AcquireLockAsync(null!, null!, null!, key, TimeSpan.FromSeconds(5), null, default).ConfigureAwait(false);
 				Operation();
-				_StandardMemoryLocker.ReleaseLock(null!, null!, null!, key, mylock, null);
+				_InnerCacheMemoryLocker.ReleaseLock(null!, null!, null!, key, mylock, null);
 			}).ToList().AsParallel();
 
-		_ProbabilisticMemoryLockerTasks = _shuffledIntegerList
+		_RefCountedMemoryLockerTasks = _shuffledIntegerList
 			.Select(async i =>
 			{
 				var key = (i % Setting.NumberOfLocks).ToString();
 
-				var mylock = await _ProbabilisticMemoryLocker.AcquireLockAsync(null!, null!, null!, key, TimeSpan.FromSeconds(5), null, default).ConfigureAwait(false);
+				var mylock = await _RefCountedMemoryLocker.AcquireLockAsync(null!, null!, null!, key, TimeSpan.FromSeconds(5), null, default).ConfigureAwait(false);
 				Operation();
-				_ProbabilisticMemoryLocker.ReleaseLock(null!, null!, null!, key, mylock, null);
-			}).ToList().AsParallel();
-
-		_ExperimentalMemoryLockerTasks = _shuffledIntegerList
-			.Select(async i =>
-			{
-				var key = (i % Setting.NumberOfLocks).ToString();
-
-				var mylock = await _ExperimentalMemoryLocker.AcquireLockAsync(null!, null!, null!, key, TimeSpan.FromSeconds(5), null, default).ConfigureAwait(false);
-				Operation();
-				_ExperimentalMemoryLocker.ReleaseLock(null!, null!, null!, key, mylock, null);
+				_RefCountedMemoryLocker.ReleaseLock(null!, null!, null!, key, mylock, null);
 			}).ToList().AsParallel();
 
 		_AsyncKeyedMemoryLockerTasks = _shuffledIntegerList
@@ -129,19 +116,17 @@ public class LockerComparisonBenchmark
 	[GlobalCleanup]
 	public void Cleanup()
 	{
-		_StandardMemoryLocker.Dispose();
-		_ProbabilisticMemoryLocker.Dispose();
-		_ExperimentalMemoryLocker.Dispose();
+		_InnerCacheMemoryLocker.Dispose();
+		_RefCountedMemoryLocker.Dispose();
 		_AsyncKeyedMemoryLocker.Dispose();
 		_StripedAsyncKeyedMemoryLocker.Dispose();
 	}
 
 	[IterationCleanup]
-	public void CleanupStandardMemoryLocker()
+	public void CleanupMemoryLockers()
 	{
-		_StandardMemoryLockerTasks = null!;
-		_ProbabilisticMemoryLockerTasks = null!;
-		_ExperimentalMemoryLockerTasks = null!;
+		_InnerCacheMemoryLockerTasks = null!;
+		_RefCountedMemoryLockerTasks = null!;
 		_AsyncKeyedMemoryLockerTasks = null!;
 		_StripedAsyncKeyedMemoryLockerTasks = null!;
 	}
@@ -176,22 +161,15 @@ public class LockerComparisonBenchmark
 	}
 
 	[Benchmark(Baseline = true)]
-	public async Task TestLockStandard()
+	public async Task TestLockOldStandard()
 	{
-		await RunTests(_StandardMemoryLockerTasks).ConfigureAwait(false);
+		await RunTests(_InnerCacheMemoryLockerTasks).ConfigureAwait(false);
 	}
 
-	//[Benchmark]
-	public async Task TestLockProbabilistic()
+	[Benchmark]
+	public async Task TestLockRefCounted()
 	{
-		await RunTests(_ProbabilisticMemoryLockerTasks).ConfigureAwait(false);
-	}
-
-
-	//[Benchmark]
-	public async Task TestLockExperimental()
-	{
-		await RunTests(_ExperimentalMemoryLockerTasks).ConfigureAwait(false);
+		await RunTests(_RefCountedMemoryLockerTasks).ConfigureAwait(false);
 	}
 
 	[Benchmark]
