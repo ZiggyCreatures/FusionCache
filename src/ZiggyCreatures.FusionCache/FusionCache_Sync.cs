@@ -870,6 +870,11 @@ public partial class FusionCache
 
 		token.ThrowIfCancellationRequested();
 
+		SetEntryInternal(key, value, options, tagsArray, token);
+	}
+
+	private void SetEntryInternal<TValue>(string key, TValue value, FusionCacheEntryOptions options, string[]? tagsArray, CancellationToken token, Action? releaseMemoryLock = null)
+	{
 		var operationId = FusionCacheInternalUtils.MaybeGenerateOperationId(_logger);
 
 		if (_logger?.IsEnabled(LogLevel.Information) ?? false)
@@ -890,8 +895,10 @@ public partial class FusionCache
 
 			if (RequiresDistributedOperations(options))
 			{
-				DistributedSetEntry<TValue>(operationId, key, entry, options, null, token);
+				DistributedSetEntry<TValue>(operationId, key, entry, options, null, token, releaseMemoryLock);
 			}
+
+			releaseMemoryLock?.Invoke();
 
 			// EVENT
 			_events.OnSet(operationId, key);
@@ -1145,15 +1152,42 @@ public partial class FusionCache
 		return (entry, entry.IsLogicallyExpired() == false);
 	}
 
-	internal void SetTagDataInternal(string tag, long timestamp, FusionCacheEntryOptions options, CancellationToken token)
+	internal void SetTagDataInternal(string tag, long? timestamp, FusionCacheEntryOptions options, CancellationToken token)
 	{
-		Set(
-			GetTagCacheKey(tag),
-			timestamp,
-			options,
-			FusionCacheInternalUtils.NoTags,
-			token
-		);
+		// Clear timestamps are advanced independently of marker reads during cold starts.
+		if (timestamp.HasValue && (tag == _options.InternalStrings.ClearRemoveTag || tag == _options.InternalStrings.ClearExpireTag))
+		{
+			Set(GetTagCacheKey(tag), timestamp.Value, options, FusionCacheInternalUtils.NoTags, token);
+			return;
+		}
+
+		CheckDisposed();
+		token.ThrowIfCancellationRequested();
+		var operationId = FusionCacheInternalUtils.MaybeGenerateOperationId(_logger);
+		var key = GetTagInternalCacheKey(tag);
+		object? lockObj = AcquireMemoryLock(operationId, key, Timeout.InfiniteTimeSpan, token);
+		void ReleaseTagLock()
+		{
+			// Background L2 work can reach publication after the caller's finally block.
+			var held = Interlocked.Exchange(ref lockObj, null);
+			if (held is not null)
+				ReleaseMemoryLock(operationId, key, held);
+		}
+
+		try
+		{
+			// Local invalidations take their timestamp after queued marker writes complete.
+			var value = timestamp ?? FusionCacheInternalUtils.GetCurrentTimestamp();
+			var current = _mca.GetEntryOrNull(operationId, key);
+			if (current is not null && current.GetValue<long>() > value)
+				return;
+
+			SetEntryInternal(key, value, options, FusionCacheInternalUtils.NoTags, token, ReleaseTagLock);
+		}
+		finally
+		{
+			ReleaseTagLock();
+		}
 	}
 
 	/// <inheritdoc/>
@@ -1188,17 +1222,7 @@ public partial class FusionCache
 		{
 			activity?.AddTag(Tags.Names.OperationTag, tag);
 
-			var lockKey = GetTagInternalCacheKey(tag);
-			var lockObj = AcquireMemoryLock(operationId, lockKey, Timeout.InfiniteTimeSpan, token);
-			try
-			{
-				// Take the timestamp after acquiring the lock so queued invalidations cannot publish an older marker last.
-				SetTagDataInternal(tag, FusionCacheInternalUtils.GetCurrentTimestamp(), options, token);
-			}
-			finally
-			{
-				ReleaseMemoryLock(operationId, lockKey, lockObj);
-			}
+			SetTagDataInternal(tag, null, options, token);
 
 			// EVENT
 			_events.OnRemoveByTag(operationId, tag);
@@ -1293,7 +1317,7 @@ public partial class FusionCache
 
 	// DISTRIBUTED ACTIONS
 
-	private void ExecuteDistributedAction(string operationId, string key, FusionCacheAction action, long timestamp, Func<DistributedCacheAccessor, bool, CancellationToken, bool> distributedCacheAction, Func<BackplaneAccessor, bool, CancellationToken, bool> backplaneAction, FusionCacheEntryOptions options, object? distributedLockObj, CancellationToken token)
+	private void ExecuteDistributedAction(string operationId, string key, FusionCacheAction action, long timestamp, Func<DistributedCacheAccessor, bool, CancellationToken, bool> distributedCacheAction, Func<BackplaneAccessor, bool, CancellationToken, bool> backplaneAction, FusionCacheEntryOptions options, object? distributedLockObj, CancellationToken token, Action? releaseMemoryLock = null)
 	{
 		if (RequiresDistributedOperations(options) == false)
 		{
@@ -1334,6 +1358,9 @@ public partial class FusionCache
 				// DISTRIBUTED LOCKER
 				if (distributedLockObj is not null)
 					distributedLockObj = ReleaseDistributedLock(operationId, key, distributedLockObj, options, token);
+
+				// Remote receivers may acquire the same marker lock on their own cache.
+				releaseMemoryLock?.Invoke();
 
 				var mustAwaitBackplaneCompletion = isBackground || MustAwaitBackplaneOperations(options);
 				var isBackplaneBackground = isBackground || !mustAwaitBackplaneCompletion;
@@ -1381,7 +1408,7 @@ public partial class FusionCache
 		);
 	}
 
-	private void DistributedSetEntry<TValue>(string operationId, string key, IFusionCacheEntry entry, FusionCacheEntryOptions options, object? distributedLockObj, CancellationToken token)
+	private void DistributedSetEntry<TValue>(string operationId, string key, IFusionCacheEntry entry, FusionCacheEntryOptions options, object? distributedLockObj, CancellationToken token, Action? releaseMemoryLock = null)
 	{
 		ExecuteDistributedAction(
 			operationId,
@@ -1398,7 +1425,8 @@ public partial class FusionCache
 			},
 			options,
 			distributedLockObj,
-			token
+			token,
+			releaseMemoryLock
 		);
 	}
 

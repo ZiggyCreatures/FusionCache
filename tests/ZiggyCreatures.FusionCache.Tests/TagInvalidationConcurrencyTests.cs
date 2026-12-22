@@ -232,7 +232,7 @@ public class TagInvalidationConcurrencyTests
 
 	private sealed class TrackingMemoryLocker(string markerKey) : IFusionCacheMemoryLocker
 	{
-		private readonly StandardMemoryLocker _inner = new();
+		private readonly RefCountedMemoryLocker _inner = new();
 		private int _attempts;
 		public TaskCompletionSource SecondAttempt { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
