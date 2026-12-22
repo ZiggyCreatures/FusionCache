@@ -9,6 +9,7 @@ namespace FusionCacheTests;
 public class EagerExpirationTests
 {
 	[Theory]
+	[InlineData(2)]
 	[InlineData(5)]
 	[InlineData(30)]
 	[InlineData(60)]
@@ -23,8 +24,12 @@ public class EagerExpirationTests
 			EagerRefreshThreshold = 0.5f
 		};
 		var memoryEntry = FusionCacheMemoryEntry<string>.CreateFromOptions("value", null, timestamp, null, options, false, null, null);
+		// This entry was created in the past, so its expiration must use the same starting timestamp.
+		memoryEntry.LogicalExpirationTimestamp = timestamp + options.MemoryCacheDuration.Value.Ticks;
 		var distributedEntry = FusionCacheDistributedEntry<string>.CreateFromOtherEntry(memoryEntry, options);
 
+		Assert.Equal(timestamp, distributedEntry.Timestamp);
+		Assert.Equal(timestamp + TimeSpan.FromMinutes(distributedMinutes).Ticks, distributedEntry.LogicalExpirationTimestamp);
 		var expected = timestamp + TimeSpan.FromMinutes(distributedMinutes).Ticks / 2;
 		Assert.InRange(distributedEntry.Metadata!.EagerExpirationTimestamp!.Value, expected - TimeSpan.TicksPerMillisecond, expected + TimeSpan.TicksPerMillisecond);
 	}
