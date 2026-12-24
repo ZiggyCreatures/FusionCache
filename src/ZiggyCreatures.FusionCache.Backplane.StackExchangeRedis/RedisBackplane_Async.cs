@@ -88,17 +88,21 @@ public partial class RedisBackplane
 		if (_subscriber is null)
 			throw new NullReferenceException("The backplane subscriber is null");
 
-		await _subscriber.SubscribeAsync(_channel, (rc, value) =>
-		{
-			var message = GetMessageFromRedisValue(value, _logger, _subscriptionOptions);
-			if (message is null)
-				return;
-
-			_ = Task.Run(async () =>
+		await _subscriber.SubscribeAsync(
+			_channel,
+			(rc, value) =>
 			{
-				await OnMessageAsync(message).ConfigureAwait(false);
-			});
-		}).ConfigureAwait(false);
+				var message = GetMessageFromRedisValue(value, _logger, _subscriptionOptions);
+				if (message is null)
+					return;
+
+				_ = Task.Run(async () =>
+				{
+					await OnMessageAsync(message).ConfigureAwait(false);
+				});
+			},
+			CommandFlags.DemandMaster
+		).ConfigureAwait(false);
 	}
 
 	/// <inheritdoc/>
@@ -125,7 +129,7 @@ public partial class RedisBackplane
 
 		token.ThrowIfCancellationRequested();
 
-		await _subscriber!.PublishAsync(_channel, value).ConfigureAwait(false);
+		await _subscriber!.PublishAsync(_channel, value, CommandFlags.DemandMaster).ConfigureAwait(false);
 	}
 
 	private async ValueTask OnReconnectAsync(object? sender, ConnectionFailedEventArgs e)
