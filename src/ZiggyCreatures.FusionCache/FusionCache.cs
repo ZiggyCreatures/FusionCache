@@ -532,8 +532,10 @@ public sealed partial class FusionCache
 
 					if (RequiresDistributedOperations(options))
 					{
-						await DistributedSetEntryAsync<TValue>(operationId, key, lateEntry, options, distributedLockObj, CancellationToken.None).ConfigureAwait(false);
+						// THE DISTRIBUTED SET RELEASES THE LOCK WHEN IT RUNS, EVEN WHEN IT THROWS
+						var tmpDistributedLockObj = distributedLockObj;
 						distributedLockObj = null;
+						await DistributedSetEntryAsync<TValue>(operationId, key, lateEntry, options, tmpDistributedLockObj, CancellationToken.None).ConfigureAwait(false);
 					}
 
 					// EVENT
@@ -560,7 +562,7 @@ public sealed partial class FusionCache
 					memoryLockObj = ReleaseMemoryLock(operationId, key, memoryLockObj);
 
 				if (distributedLockObj is not null)
-					distributedLockObj = await ReleaseDistributedLockAsync(operationId, key, distributedLockObj, options, CancellationToken.None).ConfigureAwait(false);
+					await ReleaseDistributedLockAsync(operationId, key, distributedLockObj, options).ConfigureAwait(false);
 			}
 		});
 	}
@@ -657,26 +659,55 @@ public sealed partial class FusionCache
 		return _dla!.AcquireLock(operationId, key, timeout, options, token);
 	}
 
-	private async ValueTask<object?> ReleaseDistributedLockAsync(string operationId, string key, object? lockObj, FusionCacheEntryOptions options, CancellationToken token)
+	// ONE ATTEMPT ONLY: AFTER A FAILED RELEASE THE LOCK MAY OR MAY NOT STILL BE HELD, AND THE LOCKER CONTRACT DOES NOT SAY
+	// THAT RELEASING THE SAME LOCK OBJECT TWICE IS SAFE, SO NOTHING IS RETURNED TO RETRY WITH
+	private async ValueTask ReleaseDistributedLockAsync(string operationId, string key, object? lockObj, FusionCacheEntryOptions options)
 	{
 		if (lockObj is null)
-			return null;
+			return;
 
 		if (HasDistributedLocker == false)
 			throw new InvalidOperationException("No distributed locker has been configured for this FusionCache instance.");
 
-		return await _dla!.ReleaseDistributedLockAsync(operationId, key, lockObj, options, token).ConfigureAwait(false);
+		await _dla!.ReleaseDistributedLockAsync(operationId, key, lockObj, options, CancellationToken.None).ConfigureAwait(false);
 	}
 
-	private object? ReleaseDistributedLock(string operationId, string key, object? lockObj, FusionCacheEntryOptions options, CancellationToken token)
+	// SEE ReleaseDistributedLockAsync
+	private void ReleaseDistributedLock(string operationId, string key, object? lockObj, FusionCacheEntryOptions options)
 	{
 		if (lockObj is null)
-			return null;
+			return;
 
 		if (HasDistributedLocker == false)
 			throw new InvalidOperationException("No distributed locker has been configured for this FusionCache instance.");
 
-		return _dla!.ReleaseDistributedLock(operationId, key, lockObj, options, token);
+		_dla!.ReleaseDistributedLock(operationId, key, lockObj, options, CancellationToken.None);
+	}
+
+	// USED WHILE ANOTHER EXCEPTION IS PROPAGATING: A FAILED RELEASE MUST NOT REPLACE IT (THE ACCESSOR LOGS THE LOCKER'S ERRORS)
+	private async ValueTask ReleaseDistributedLockQuietlyAsync(string operationId, string key, object? lockObj, FusionCacheEntryOptions options)
+	{
+		try
+		{
+			await ReleaseDistributedLockAsync(operationId, key, lockObj, options).ConfigureAwait(false);
+		}
+		catch
+		{
+			// EMPTY
+		}
+	}
+
+	// SEE ReleaseDistributedLockQuietlyAsync
+	private void ReleaseDistributedLockQuietly(string operationId, string key, object? lockObj, FusionCacheEntryOptions options)
+	{
+		try
+		{
+			ReleaseDistributedLock(operationId, key, lockObj, options);
+		}
+		catch
+		{
+			// EMPTY
+		}
 	}
 
 	// FACTORY STUFF
