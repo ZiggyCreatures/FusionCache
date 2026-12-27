@@ -1484,7 +1484,7 @@ public partial class FusionCache
 				}
 
 				// TODO: MAYBE ADD TAGS CHECK HERE?
-				if (distributedEntry.Timestamp == memoryEntry.Timestamp /*&& distributedEntry.LogicalExpirationTimestamp == memoryEntry.LogicalExpirationTimestamp*/)
+				if (distributedEntry.Timestamp == memoryEntry.Timestamp)
 				{
 					if (_logger?.IsEnabled(LogLevel.Trace) ?? false)
 						_logger.Log(LogLevel.Trace, "FUSION [N={CacheName} I={CacheInstanceId}] (O={CacheOperationId} K={CacheKey}): memory entry same as distributed entry, do not update memory entry", CacheName, InstanceId, operationId, key);
@@ -1495,7 +1495,6 @@ public partial class FusionCache
 				// TODO: RE-CHECK THIS, MOSTLY ABOUT THE LOGICAL EXPIRATION TIMESTAMP
 				if (distributedEntry.Timestamp <= memoryEntry.Timestamp && distributedEntry.LogicalExpirationTimestamp <= memoryEntry.LogicalExpirationTimestamp)
 				{
-					//return;
 					if (_logger?.IsEnabled(LogLevel.Trace) ?? false)
 						_logger.Log(LogLevel.Trace, "FUSION [N={CacheName} I={CacheInstanceId}] (O={CacheOperationId} K={CacheKey}): memory entry more fresh than distributed entry, do not update memory entry", CacheName, InstanceId, operationId, key);
 
