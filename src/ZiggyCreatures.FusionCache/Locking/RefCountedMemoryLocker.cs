@@ -6,7 +6,7 @@ using ZiggyCreatures.Caching.Fusion.Internals;
 namespace ZiggyCreatures.Caching.Fusion.Locking;
 
 /// <summary>
-/// An implementation of <see cref="IFusionCacheMemoryLocker"/> that uses semaphores with a reference-counted approach.
+/// An implementation of <see cref="IFusionCacheMemoryLocker"/> that internally uses a pool of semaphores to minimize allocations and a reference-counted approach.
 /// </summary>
 internal sealed class RefCountedMemoryLocker
 	: IFusionCacheMemoryLocker
@@ -72,7 +72,10 @@ internal sealed class RefCountedMemoryLocker
 		_pool = new DefaultObjectPool<SemaphoreSlim>(new SemaphorePolicy(), maxPooledSemaphores);
 	}
 
-	public int Count => _entries.Count;
+	public int Count
+	{
+		get { return _entries.Count; }
+	}
 
 	private Entry Enter(string key)
 	{
