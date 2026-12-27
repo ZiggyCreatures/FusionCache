@@ -89,7 +89,7 @@ public partial class RedisBackplane
 		catch (Exception exc)
 		{
 			if (_logger?.IsEnabled(LogLevel.Error) ?? false)
-				_logger.Log(LogLevel.Error, exc, "FUSION [N={CacheName} I={CacheInstanceId}]: [BP] An error occurred while disconnecting from Redis {Config}", _subscriptionOptions?.CacheName, _subscriptionOptions?.CacheInstanceId, _options.ConfigurationOptions?.ToString() ?? _options.Configuration);
+				_logger.Log(LogLevel.Error, exc, "FUSION [N={CacheName} I={CacheInstanceId}]: [BP] An error occurred while disconnecting from Redis {Config}", _subscriptionOptions?.CacheName, _subscriptionOptions?.CacheInstanceId, _options.ConfigurationOptions?.ToString(includePassword: false) ?? _options.Configuration);
 		}
 
 		_muxer = null;

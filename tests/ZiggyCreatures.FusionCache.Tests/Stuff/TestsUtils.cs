@@ -17,7 +17,7 @@ using ZiggyCreatures.Caching.Fusion.Locking.Distributed.Redis;
 using ZiggyCreatures.Caching.Fusion.Plugins;
 using ZiggyCreatures.Caching.Fusion.Serialization;
 using ZiggyCreatures.Caching.Fusion.Serialization.CysharpMemoryPack;
-using ZiggyCreatures.Caching.Fusion.Serialization.NeueccMessagePack;
+using ZiggyCreatures.Caching.Fusion.Serialization.CysharpMessagePack;
 using ZiggyCreatures.Caching.Fusion.Serialization.NewtonsoftJson;
 using ZiggyCreatures.Caching.Fusion.Serialization.ProtoBufNet;
 using ZiggyCreatures.Caching.Fusion.Serialization.ServiceStackJson;
@@ -37,8 +37,10 @@ public static class TestsUtils
 				return new FusionCacheSystemTextJsonSerializer();
 			case SerializerType.ServiceStackJson:
 				return new FusionCacheServiceStackJsonSerializer();
-			case SerializerType.NeueccMessagePack:
-				return new FusionCacheNeueccMessagePackSerializer();
+			//case SerializerType.NeueccMessagePack:
+			//	return new FusionCacheNeueccMessagePackSerializer();
+			case SerializerType.CysharpMessagePack:
+				return new FusionCacheCysharpMessagePackSerializer();
 			case SerializerType.ProtoBufNet:
 				return new FusionCacheProtoBufNetSerializer();
 			case SerializerType.CysharpMemoryPack:
