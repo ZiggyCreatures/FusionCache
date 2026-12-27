@@ -1,0 +1,34 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFrameworks>netstandard2.0;net9.0;net10.0</TargetFrameworks>
+		<Version>2.10.0</Version>
+		<PackageId>ZiggyCreatures.FusionCache.Serialization.CysharpMessagePack</PackageId>
+		<Description>FusionCache serializer based on Cysharp's MessagePack serializer</Description>
+		<PackageTags>messagepack;msgpack;caching;cache;hybrid;hybrid-cache;hybridcache;multi-level;multilevel;fusion;fusioncache;fusion-cache;performance;async;ziggy;cache-stampede</PackageTags>
+		<RootNamespace>ZiggyCreatures.Caching.Fusion.Serialization.CysharpMessagePack</RootNamespace>
+		<GenerateDocumentationFile>true</GenerateDocumentationFile>
+		<PackageReleaseNotes>
+			- Initial version
+		</PackageReleaseNotes>
+		<!--<EnablePackageValidation>true</EnablePackageValidation>-->
+		<PackageValidationBaselineVersion>2.5.0</PackageValidationBaselineVersion>
+		<EnableNETAnalyzers>true</EnableNETAnalyzers>
+		<AnalysisLevel>latest</AnalysisLevel>
+		<EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<None Include="artwork\logo-128x128.png" Pack="true" PackagePath="\" />
+		<None Include="docs\README.md" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\ZiggyCreatures.FusionCache\ZiggyCreatures.FusionCache.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="MessagePack" Version="4.1.2" />
+	</ItemGroup>
+
+</Project>

@@ -10,4 +10,6 @@ Find out [more](https://github.com/ZiggyCreatures/FusionCache).
 
 ## 📦 This package
 
-This package is an implementation for a FusionCache serializer to be used with the optional distributed cache level, based on the famous [Neuecc's MessagePack](https://github.com/neuecc/MessagePack-CSharp).
+This package is an implementation for a FusionCache serializer to be used with the optional distributed cache level, based on the famous [Neuecc's MessagePack](https://github.com/neuecc/MessagePack-CSharp) v3 and previous versions.
+
+For the new v4 version, you can use the ZiggyCreatures.FusionCache.Serialization.CysharpMessagePack package.

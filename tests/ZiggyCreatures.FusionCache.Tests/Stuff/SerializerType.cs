@@ -7,7 +7,8 @@ public enum SerializerType
 	SystemTextJson = 1,
 	ServiceStackJson = 2,
 	// MESSAGEPACK
-	NeueccMessagePack = 10,
+	//NeueccMessagePack = 10,
+	CysharpMessagePack = 11,
 	// PROTOBUF
 	ProtoBufNet = 20,
 	// MEMORYPACK
