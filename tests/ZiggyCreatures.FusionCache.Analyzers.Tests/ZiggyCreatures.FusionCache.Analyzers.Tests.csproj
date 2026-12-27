@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<IsPackable>false</IsPackable>
+		<OutputType>Exe</OutputType>
+		<UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+		<TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
+	</PropertyGroup>
+	<ItemGroup>
+		<PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" />
+		<PackageReference Include="xunit.v3" Version="4.0.4" />
+		<PackageReference Include="Microsoft.Testing.Extensions.TrxReport" Version="2.5.3" />
+		<ProjectReference Include="../../src/ZiggyCreatures.FusionCache.Analyzers/ZiggyCreatures.FusionCache.Analyzers.csproj" />
+		<ProjectReference Include="../../src/ZiggyCreatures.FusionCache.Serialization.CysharpMemoryPack/ZiggyCreatures.FusionCache.Serialization.CysharpMemoryPack.csproj" />
+	</ItemGroup>
+</Project>

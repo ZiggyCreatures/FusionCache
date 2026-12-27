@@ -8,6 +8,7 @@
     <File Path="global.json" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/ZiggyCreatures.FusionCache.Analyzers/ZiggyCreatures.FusionCache.Analyzers.csproj" />
     <Project Path="src/ZiggyCreatures.FusionCache.AspNetCore.OutputCaching/ZiggyCreatures.FusionCache.AspNetCore.OutputCaching.csproj" />
     <Project Path="src/ZiggyCreatures.FusionCache.Backplane.Memory/ZiggyCreatures.FusionCache.Backplane.Memory.csproj" />
     <Project Path="src/ZiggyCreatures.FusionCache.Backplane.StackExchangeRedis/ZiggyCreatures.FusionCache.Backplane.StackExchangeRedis.csproj" />
@@ -29,6 +30,7 @@
     <Project Path="tests/AOTTester/AOTTester.csproj" />
     <Project Path="tests/SerializerPayloadGenerator/SerializerPayloadGenerator.csproj" />
     <Project Path="tests/WebAppTest/WebAppTest.csproj" />
+    <Project Path="tests/ZiggyCreatures.FusionCache.Analyzers.Tests/ZiggyCreatures.FusionCache.Analyzers.Tests.csproj" />
     <Project Path="tests/ZiggyCreatures.FusionCache.Playground/ZiggyCreatures.FusionCache.Playground.csproj" />
     <Project Path="tests/ZiggyCreatures.FusionCache.Simulator/ZiggyCreatures.FusionCache.Simulator.csproj" />
     <Project Path="tests/ZiggyCreatures.FusionCache.Tests/ZiggyCreatures.FusionCache.Tests.csproj" />
