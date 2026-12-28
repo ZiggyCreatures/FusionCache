@@ -34,6 +34,7 @@ internal sealed class FusionCacheBuilder
 		PluginsFactories = [];
 	}
 
+	private readonly object _mutex = new();
 	private IFusionCache? _cache;
 
 	public string CacheName { get; }
@@ -111,6 +112,16 @@ internal sealed class FusionCacheBuilder
 		if (_cache is not null)
 			return _cache;
 
+		// NOTE: THE SAME BUILDER CAN BE SHARED BY MULTIPLE SINGLETON REGISTRATIONS (EG: IFusionCache AND HybridCache),
+		// AND THE DI CONTAINER DOES NOT PREVENT THEM FROM BEING RESOLVED AT THE SAME TIME
+		lock (_mutex)
+		{
+			return _cache ??= BuildCache(serviceProvider);
+		}
+	}
+
+	private IFusionCache BuildCache(IServiceProvider serviceProvider)
+	{
 		// LOGGER
 		ILogger<FusionCache>? logger;
 
@@ -483,8 +494,6 @@ internal sealed class FusionCacheBuilder
 
 		// CUSTOM SETUP ACTION
 		PostSetupAction?.Invoke(serviceProvider, cache);
-
-		_cache ??= cache;
 
 		return cache;
 	}
