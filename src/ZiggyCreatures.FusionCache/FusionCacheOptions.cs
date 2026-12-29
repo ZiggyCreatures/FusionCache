@@ -348,7 +348,7 @@ public class FusionCacheOptions
 	/// <summary>
 	/// DEPRECATED: please use AutoRecoveryMaxRetryCount.
 	/// <br/><br/>
-	/// The maximum number of retries for a auto-recovery item: after this amount the item is discarded, to avoid keeping it retrying forever. If set to <see langword="null"/> there will be no limit.
+	/// The maximum number of retries for an auto-recovery item: after this amount the item is discarded, to avoid keeping it retrying forever. If set to <see langword="null"/> there will be no limit.
 	/// <br/><br/>
 	/// <strong>DOCS:</strong> <see href="https://github.com/ZiggyCreatures/FusionCache/blob/main/docs/AutoRecovery.md"/>
 	/// </summary>
@@ -361,7 +361,7 @@ public class FusionCacheOptions
 	}
 
 	/// <summary>
-	/// The maximum number of retries for a auto-recovery item: after this amount an item is discarded, to avoid keeping it for too long.
+	/// The maximum number of retries for an auto-recovery item: after this amount an item is discarded, to avoid keeping it for too long.
 	/// Please note though that a cleanup is automatically performed, so in theory there's no need to set this.
 	/// <br/>
 	/// When set to <see langword="null"/> there will be no limits.
