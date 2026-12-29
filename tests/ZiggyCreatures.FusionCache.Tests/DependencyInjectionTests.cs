@@ -1746,6 +1746,49 @@ public class DependencyInjectionTests
 		Assert.Same(fusionCache, fusionHybridCache2.InnerFusionCache);
 	}
 
+	[Theory]
+	[InlineData(FusionCacheOptions.DefaultCacheName, false)]
+	[InlineData(FusionCacheOptions.DefaultCacheName, true)]
+	[InlineData("Foo", true)]
+	public async Task ConcurrentFirstResolutionsShareTheSameInstanceAsync(string cacheName, bool keyedHybridCache)
+	{
+		var buildsCount = 0;
+		using var bothBuilding = new Barrier(2);
+
+		var services = new ServiceCollection();
+
+		var builder = services.AddFusionCache(cacheName)
+			.WithPostSetup((_, _) =>
+			{
+				Interlocked.Increment(ref buildsCount);
+
+				// KEEP THE FIRST BUILD RUNNING UNTIL A SECOND ONE GETS HERE, OR UNTIL IT IS CLEAR THAT THERE IS NO SECOND ONE
+				bothBuilding.SignalAndWait(TimeSpan.FromSeconds(1));
+			});
+
+		if (keyedHybridCache)
+			builder.AsKeyedHybridCache("MyKey");
+		else
+			builder.AsHybridCache();
+
+		using var serviceProvider = services.BuildServiceProvider();
+
+		var fusionCacheTask = Task.Factory.StartNew(
+			() => serviceProvider.GetRequiredService<IFusionCacheProvider>().GetCache(cacheName),
+			TestContext.Current.CancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default
+		);
+		var hybridCacheTask = Task.Factory.StartNew(
+			() => keyedHybridCache ? serviceProvider.GetRequiredKeyedService<HybridCache>("MyKey") : serviceProvider.GetRequiredService<HybridCache>(),
+			TestContext.Current.CancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default
+		);
+
+		var fusionCache = await fusionCacheTask;
+		var hybridCache = await hybridCacheTask;
+
+		Assert.Same(fusionCache, ((FusionHybridCache)hybridCache).InnerFusionCache);
+		Assert.Equal(1, buildsCount);
+	}
+
 	[Fact]
 	public void CanUseNullImplementation()
 	{
