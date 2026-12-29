@@ -2,18 +2,27 @@
 
 	<PropertyGroup>
 		<TargetFrameworks>netstandard2.0;net8.0;net9.0;net10.0</TargetFrameworks>
-		<Version>2.10.0</Version>
+		<Version>2.11.0</Version>
 		<PackageId>ZiggyCreatures.FusionCache</PackageId>
 		<Description>FusionCache is an easy to use, fast and robust hybrid cache with advanced resiliency features.</Description>
 		<PackageTags>caching;cache;hybrid;hybrid-cache;hybridcache;multi-level;multilevel;fusion;fusioncache;fusion-cache;performance;async;ziggy</PackageTags>
 		<RootNamespace>ZiggyCreatures.Caching.Fusion</RootNamespace>
 		<GenerateDocumentationFile>True</GenerateDocumentationFile>
 		<PackageReleaseNotes>
-			- Fix: potential double disposal of underlying Redis connection
-			- Perf: better perf for cache key checks by switching to ordinal string comparison
-			- Fix: added internal strings validations
-			- Change: switch to monotonic clocks for some checks (internal, single node)
-			- Change: switch to monotonic clock increases for Clear() operations
+			- Perf: added thorough support for IBufferDistributedCache
+			- Perf: reduced allocations and CPU usage for most of the main method calls
+			- Add: added new RefCountedMemoryLocker, as the new default
+			- Change: the old StandardMemoryLocker is now called InnerCacheMemoryLocker to better reflect its design, and is not the default anymore (see above)
+			- Add: added support for MessagePack v4 (Cysharp's implementation) as a new serializer adapter
+			- Fix: fixed previously unhandled backplane errors in Auto-Recovery + better internal flow overall
+			- Change: better handling of options mismatch for cache name in options
+			- Change: better Eager Refresh expiration calculation among the levels
+			- Fix: fixed a missing release of a memory lock with Eager Refresh
+			- Fix: fixed a reconnection issue when using the RESP3 protocol with Redis
+			- Fix: fixed a reconnection issue on a Sentinel failover with Redis
+			- Fix: stop disposing a non-owned memory locker when disposing FusionCache
+			- Fix: fixed a CancellationToken forwarding issue in some chaos components
+			- Fix: fixed a bug when concurrently resolving a singleton using the buidler (e.g.: IFusionCache and HybridCache)
 			- Update: package dependencies
 		</PackageReleaseNotes>
 		<!--<EnablePackageValidation>true</EnablePackageValidation>-->
