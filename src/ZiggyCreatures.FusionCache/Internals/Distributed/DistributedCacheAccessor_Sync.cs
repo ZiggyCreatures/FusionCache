@@ -8,9 +8,6 @@ internal partial class DistributedCacheAccessor
 {
 	private bool ExecuteOperation(string operationId, string key, Action<CancellationToken> action, string actionDescription, FusionCacheEntryOptions options, CancellationToken token)
 	{
-		//if (IsCurrentlyUsable(operationId, key) == false)
-		//	return false;
-
 		try
 		{
 			if (_logger?.IsEnabled(LogLevel.Trace) ?? false)

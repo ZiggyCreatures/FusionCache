@@ -248,23 +248,9 @@ internal partial class BackplaneAccessor
 
 		// ACTIVITY
 
-		// TEMP SWAP THE CURRENT ACTIVITY TO HAVE THE NEW ONE AS ROOT
-		//var previous = Activity.Current;
-		//Activity.Current = null;
-
 		using var activity = Activities.SourceBackplane.StartActivityWithCommonTags(Activities.Names.BackplaneReceive, _options.CacheName, _options.InstanceId!, message.CacheKey!, operationId, parentContext: default(ActivityContext));
 		activity?.SetTag(Tags.Names.BackplaneMessageAction, message.Action.ToString());
 		activity?.SetTag(Tags.Names.BackplaneMessageSourceId, message.SourceId);
-
-		//// REVERT THE PREVIOUS CURRENT ACTIVITY
-		//if (Activities.CanSetAsCurrent(previous))
-		//{
-		//	Activity.Current = previous;
-		//}
-		//else
-		//{
-		//	Activity.Current = null;
-		//}
 
 		// EVENT
 		_events.OnMessageReceived(operationId, message);
@@ -291,7 +277,6 @@ internal partial class BackplaneAccessor
 					_logger.Log(LogLevel.Debug, "FUSION [N={CacheName} I={CacheInstanceId}] (O={CacheOperationId} K={CacheKey}): [BP] a backplane notification has been received from remote cache {RemoteCacheInstanceId}, but has been ignored since there is a pending one in the auto-recovery queue which is more recent", _cache.CacheName, _cache.InstanceId, operationId, message.CacheKey, message.SourceId);
 
 				// ACTIVITY
-				//activity?.SetStatus(ActivityStatusCode.Error, Activities.EventNames.BackplaneIncomingMessageConflicts);
 				activity?.Dispose();
 
 				return;
@@ -422,7 +407,6 @@ internal partial class BackplaneAccessor
 
 	private async ValueTask MaybeUpdateTaggingTimestampAsync(string operationId, BackplaneMessage message)
 	{
-		//if (message.CacheKey is null)
 		if (message.CacheKey is null || message.CacheKey.StartsWith(_cache.TagInternalCacheKeyPrefix, StringComparison.Ordinal) == false)
 		{
 			return;

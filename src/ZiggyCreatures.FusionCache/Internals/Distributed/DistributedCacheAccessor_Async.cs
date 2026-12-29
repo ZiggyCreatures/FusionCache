@@ -8,9 +8,6 @@ internal partial class DistributedCacheAccessor
 {
 	private async ValueTask<bool> ExecuteOperationAsync(string operationId, string key, Func<CancellationToken, Task> action, string actionDescription, FusionCacheEntryOptions options, CancellationToken token)
 	{
-		//if (IsCurrentlyUsable(operationId, key) == false)
-		//	return false;
-
 		try
 		{
 			if (_logger?.IsEnabled(LogLevel.Trace) ?? false)
