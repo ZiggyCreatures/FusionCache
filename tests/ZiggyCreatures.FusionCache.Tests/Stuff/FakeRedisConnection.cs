@@ -55,7 +55,7 @@ public class FakeRedisConnection
 		}
 
 		if (_isConnected == false)
-			throw new RedisConnectionException(ConnectionFailureType.UnableToConnect, "The fake Redis is not connected");
+			throw new RedisConnectionException(ConnectionFailureType.UnableToConnect, CommandFlags.None, "The fake Redis is not connected");
 	}
 
 	protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)

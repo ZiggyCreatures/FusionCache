@@ -64,7 +64,9 @@ public class RedisBackplaneTests
 
 		connection.Connect();
 		DeliverMessage(connection);
-		await Task.Delay(TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken);
+		SpinWait.SpinUntil(() => Volatile.Read(ref received) > 0, TimeSpan.FromSeconds(5));
+		// GIVE POTENTIAL DUPLICATES THE TIME TO ARRIVE
+		await Task.Delay(TimeSpan.FromMilliseconds(300), TestContext.Current.CancellationToken);
 
 		Assert.Equal(1, Volatile.Read(ref received));
 	}
@@ -85,7 +87,9 @@ public class RedisBackplaneTests
 
 		connection.Connect();
 		DeliverMessage(connection);
-		Thread.Sleep(TimeSpan.FromMilliseconds(500));
+		SpinWait.SpinUntil(() => Volatile.Read(ref received) > 0, TimeSpan.FromSeconds(5));
+		// GIVE POTENTIAL DUPLICATES THE TIME TO ARRIVE
+		Thread.Sleep(TimeSpan.FromMilliseconds(300));
 
 		Assert.Equal(1, Volatile.Read(ref received));
 	}
