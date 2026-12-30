@@ -68,7 +68,7 @@ public partial class RedisBackplane
 
 	private void EnsureSubscriber()
 	{
-		if (_subscriber is null && _muxer is not null && _muxer.IsConnected)
+		if (_subscriber is null && _muxer is not null)
 			_subscriber = _muxer.GetSubscriber();
 	}
 

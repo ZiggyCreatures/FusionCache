@@ -42,8 +42,10 @@ public partial class RedisBackplane
 			_muxerLock.Release();
 		}
 
-		if ((_muxer?.IsConnected ?? false) == false)
-			throw new FusionCacheBackplaneException("Redis is currently not connected.");
+		// NOTE: DO NOT REQUIRE AN ACTIVE CONNECTION HERE: A SUBSCRIPTION MADE WHILE REDIS IS
+		// DOWN IS KEPT BY THE MULTIPLEXER, WHICH ACTIVATES IT WHEN THE CONNECTION IS RESTORED
+		if (_muxer is null)
+			throw new FusionCacheBackplaneException("A connection to Redis is not available.");
 
 		EnsureSubscriber();
 	}
@@ -92,6 +94,10 @@ public partial class RedisBackplane
 			_channel,
 			(rc, value) =>
 			{
+				// THE MULTIPLEXER ALSO KEEPS THE HANDLERS OF FAILED ATTEMPTS: ONLY THE LAST ONE MUST PROCESS THE MESSAGES
+				if (ReferenceEquals(_subscriptionOptions, subscriptionOptions) == false)
+					return;
+
 				var message = GetMessageFromRedisValue(value, _logger, _subscriptionOptions);
 				if (message is null)
 					return;
